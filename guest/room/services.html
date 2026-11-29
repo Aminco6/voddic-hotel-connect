@@ -971,6 +971,7 @@ async function loadDepartments() {
         }
         
         var departments = await res.json();
+        window.departments = departments;   // expose globally for top call button
         console.log("✅ Departments loaded:", departments);
         
         if (!departments || !departments.length) {
@@ -2200,34 +2201,54 @@ function closeCallChoice() {
     if (modal) modal.classList.remove('active');
 }
 
-function chooseAppCall() {
+async function chooseAppCall() {
     closeCallChoice();
+
+    // Case 1: caller passed an explicit dept (per-dept call button)
     if (_ccDeptId && _ccDeptName) {
         startCallToDepartment(_ccDeptId, _ccDeptName);
         return;
     }
-    // No dept pre-selected (top button tapped) — auto-resolve "Reception"
-    var receptionId = null;
-    try {
-        if (Array.isArray(departments)) {
-            for (var i = 0; i < departments.length; i++) {
-                if (departments[i] && String(departments[i].name || '').toLowerCase() === 'reception') {
-                    receptionId = departments[i].id;
-                    break;
-                }
+
+    // Case 2: top button tapped — resolve Reception ID
+    // Prefer cached global; fall back to live API fetch if not loaded
+    var list = window.departments;
+    if (!Array.isArray(list) || list.length === 0) {
+        try {
+            var res = await fetch(API + '/staff/public-departments/?hotel_slug=' +
+                encodeURIComponent(hotelSlug || '') +
+                '&device_id=' + encodeURIComponent(deviceId || '') +
+                '&room_number=' + encodeURIComponent(roomNumber || ''));
+            if (res.ok) {
+                list = await res.json();
+                window.departments = list;
             }
-            // Fallback: use first dept if no Reception exists
-            if (!receptionId && departments.length > 0) {
-                receptionId = departments[0].id;
+        } catch (e) {
+            console.warn('[call] fetch departments failed:', e);
+        }
+    }
+
+    var receptionId = null;
+    var receptionName = 'Reception';
+    if (Array.isArray(list)) {
+        for (var i = 0; i < list.length; i++) {
+            if (list[i] && String(list[i].name || '').toLowerCase() === 'reception') {
+                receptionId = list[i].id;
+                receptionName = list[i].name;
+                break;
             }
         }
-    } catch (e) {
-        console.warn('[call] departments lookup failed:', e);
+        // Fallback: first department (no Reception exists for this hotel)
+        if (!receptionId && list.length > 0) {
+            receptionId = list[0].id;
+            receptionName = list[0].name || 'Department';
+        }
     }
+
     if (receptionId) {
-        startCallToDepartment(receptionId, 'Reception');
+        startCallToDepartment(receptionId, receptionName);
     } else {
-        showToast('Reception department not available — try from menu', 'error');
+        showToast('No departments available — try from menu', 'error');
     }
 }
 
