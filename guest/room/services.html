@@ -269,9 +269,11 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
 @keyframes slideIn{from{opacity:0;transform:translateX(20px)}to{opacity:1;transform:translateX(0)}}
 
 /* ===== Inline call icon next to checkout timer ===== */
-.checkout-row{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:10px}
-.checkout-text{display:flex;flex-direction:column;align-items:center;gap:4px}
-.hotline-icon-inline{width:22px;height:22px;border-radius:50%;background:linear-gradient(135deg,#e4af3e,#c98e22);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:.7rem;box-shadow:0 2px 6px rgba(228,175,62,.4);animation:hotlinePulse 2.4s infinite;flex-shrink:0;padding:0;line-height:1}
+.checkout-timer{display:block !important;clear:both;position:relative;z-index:2;width:100%;text-align:center;margin-top:14px;margin-bottom:12px;padding:0}
+.checkout-row{display:flex;align-items:center;justify-content:center;gap:8px;margin:0 auto}
+.checkout-text{display:flex;flex-direction:column;align-items:center;gap:2px}
+.hotline-icon-inline{width:22px;height:22px;border-radius:50%;background:linear-gradient(135deg,#e4af3e,#c98e22);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:.7rem;box-shadow:0 2px 6px rgba(228,175,62,.4);animation:hotlinePulse 2.4s infinite;flex-shrink:0;padding:0;line-height:1;position:relative}
+.hotline-icon-inline::after{content:"";position:absolute;inset:-11px;border-radius:50%}
 .hotline-icon-inline:active{transform:scale(.94)}
 @keyframes hotlinePulse{0%,100%{box-shadow:0 2px 6px rgba(228,175,62,.4);transform:scale(1)}50%{box-shadow:0 2px 12px rgba(228,175,62,.65);transform:scale(1.08)}}
 
@@ -2202,9 +2204,30 @@ function chooseAppCall() {
     closeCallChoice();
     if (_ccDeptId && _ccDeptName) {
         startCallToDepartment(_ccDeptId, _ccDeptName);
+        return;
+    }
+    // No dept pre-selected (top button tapped) — auto-resolve "Reception"
+    var receptionId = null;
+    try {
+        if (Array.isArray(departments)) {
+            for (var i = 0; i < departments.length; i++) {
+                if (departments[i] && String(departments[i].name || '').toLowerCase() === 'reception') {
+                    receptionId = departments[i].id;
+                    break;
+                }
+            }
+            // Fallback: use first dept if no Reception exists
+            if (!receptionId && departments.length > 0) {
+                receptionId = departments[0].id;
+            }
+        }
+    } catch (e) {
+        console.warn('[call] departments lookup failed:', e);
+    }
+    if (receptionId) {
+        startCallToDepartment(receptionId, 'Reception');
     } else {
-        // No dept selected — open department picker
-        if (typeof goTo === 'function') goTo('departments');
+        showToast('Reception department not available — try from menu', 'error');
     }
 }
 
