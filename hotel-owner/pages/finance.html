@@ -277,9 +277,51 @@ button{border:none;background:none;cursor:pointer;font-family:inherit;color:inhe
 
     <div class="fin-tabs">
         <button class="fin-tab active" onclick="switchTab('payments')">Payments</button>
+        <button class="fin-tab" onclick="switchTab('food-orders')">&#127869; Food Orders</button>
         <button class="fin-tab" onclick="switchTab('transactions')">Transactions</button>
         <button class="fin-tab" onclick="switchTab('revenue')">Revenue</button>
         <button class="fin-tab" onclick="switchTab('subscription')">Subscription</button>
+    </div>
+
+    <!-- FOOD ORDERS -->
+    <div id="tab-food-orders" class="fin-content">
+        <!-- KPI cards -->
+        <div class="rev-grid" style="margin-bottom:16px;">
+            <div class="rev-card"><div class="rev-icon">&#128176;</div><div class="rev-sub">Revenue</div><div class="rev-amount" id="foRevenue">₦0</div></div>
+            <div class="rev-card"><div class="rev-icon">&#128203;</div><div class="rev-sub">Orders</div><div class="rev-amount" id="foCount">0</div></div>
+            <div class="rev-card"><div class="rev-icon">&#9203;</div><div class="rev-sub">Pending</div><div class="rev-amount" id="foPending">0</div></div>
+            <div class="rev-card"><div class="rev-icon">&#128202;</div><div class="rev-sub">Avg Order</div><div class="rev-amount" id="foAvg">₦0</div></div>
+        </div>
+
+        <!-- Filters -->
+        <div style="display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap;align-items:center;">
+            <div style="display:flex;gap:4px;background:var(--card);padding:4px;border-radius:10px;border:1px solid var(--border);">
+                <button class="fo-range" data-range="today" onclick="loadFoodOrders('today')" style="padding:6px 12px;font-size:.78rem;font-weight:600;border:none;background:transparent;color:var(--text-dim);border-radius:7px;cursor:pointer;">Today</button>
+                <button class="fo-range" data-range="week" onclick="loadFoodOrders('week')" style="padding:6px 12px;font-size:.78rem;font-weight:600;border:none;background:transparent;color:var(--text-dim);border-radius:7px;cursor:pointer;">Week</button>
+                <button class="fo-range" data-range="month" onclick="loadFoodOrders('month')" style="padding:6px 12px;font-size:.78rem;font-weight:600;border:none;background:transparent;color:var(--text-dim);border-radius:7px;cursor:pointer;">Month</button>
+                <button class="fo-range" data-range="all" onclick="loadFoodOrders('all')" style="padding:6px 12px;font-size:.78rem;font-weight:600;border:none;background:transparent;color:var(--text-dim);border-radius:7px;cursor:pointer;">All</button>
+            </div>
+            <select id="foStatusFilter" onchange="loadFoodOrders()" style="padding:8px 12px;background:var(--card);border:1px solid var(--border);border-radius:10px;color:var(--text);font-size:.82rem;font-family:inherit;">
+                <option value="">All statuses</option>
+                <option value="PENDING">Pending</option>
+                <option value="CONFIRMED">Confirmed</option>
+                <option value="PREPARING">Preparing</option>
+                <option value="READY">Ready</option>
+                <option value="DELIVERED">Delivered</option>
+                <option value="CANCELLED">Cancelled</option>
+            </select>
+        </div>
+
+        <!-- Orders table -->
+        <div class="table-card">
+            <div class="table-header"><h3>Recent Orders</h3></div>
+            <div class="table-wrapper">
+                <table class="data-table">
+                    <thead><tr><th>Order ID</th><th>Room</th><th>Guest</th><th>Items</th><th>Total</th><th>Status</th><th>Date</th></tr></thead>
+                    <tbody id="foOrdersBody"><tr><td colspan="7" style="text-align:center;color:#55556e;padding:40px;">Loading...</td></tr></tbody>
+                </table>
+            </div>
+        </div>
     </div>
 
     <!-- PAYMENTS -->
@@ -376,10 +418,11 @@ function switchTab(tab){
     document.querySelectorAll(".nav-item").forEach(function(n){n.classList.remove("active");});
     document.querySelector(".fin-tab[onclick*='"+tab+"']")?.classList.add("active");
     document.getElementById("tab-"+tab).classList.add("active");
-    var titles={payments:["Guest Payments","Track all payments."],transactions:["Transactions","Financial ledger."],revenue:["Revenue","Overview of revenue."],subscription:["Subscription","Manage your plan."]};
+    var titles={payments:["Guest Payments","Track all payments."],"food-orders":["Food Orders","Revenue and orders from the menu."],transactions:["Transactions","Financial ledger."],revenue:["Revenue","Overview of revenue."],subscription:["Subscription","Manage your plan."]};
     document.getElementById("finTitle").textContent=titles[tab][0];
     document.getElementById("finSubtitle").textContent=titles[tab][1];
     if(tab==="subscription")loadSubscription();
+    if(tab==="food-orders")loadFoodOrders();
     if(window.innerWidth<=768)toggleSidebar();
 }
 
@@ -515,7 +558,87 @@ function showToast(m,t){var d=document.createElement("div");d.className="toast "
           }
         });
       })();
-    </script>
+    
+// ============================================================
+// Food Orders tab
+// ============================================================
+var _foCurrentRange = 'today';
+
+async function loadFoodOrders(rangeOverride) {
+    if (rangeOverride) _foCurrentRange = rangeOverride;
+    var range = _foCurrentRange;
+
+    // Update range button active state
+    document.querySelectorAll('.fo-range').forEach(function(b) {
+        if (b.getAttribute('data-range') === range) {
+            b.style.background = 'var(--gold)';
+            b.style.color = 'var(--bg)';
+        } else {
+            b.style.background = 'transparent';
+            b.style.color = 'var(--text-dim)';
+        }
+    });
+
+    var body = document.getElementById('foOrdersBody');
+    if (body) body.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#55556e;padding:30px;">Loading...</td></tr>';
+
+    var status = (document.getElementById('foStatusFilter') || {}).value || '';
+    var url = API + '/menu/owner/finance/summary/?range=' + encodeURIComponent(range);
+    if (status) url += '&status=' + encodeURIComponent(status);
+
+    try {
+        var r = await fetch(url, { headers: headers });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        var data = await r.json();
+
+        // KPI cards
+        document.getElementById('foRevenue').textContent = '₦' + Number(data.total_revenue || 0).toLocaleString();
+        document.getElementById('foCount').textContent = String(data.order_count || 0);
+        document.getElementById('foPending').textContent = String(data.pending_count || 0);
+        document.getElementById('foAvg').textContent = '₦' + Number(data.avg_order_value || 0).toLocaleString();
+
+        // Table
+        var orders = data.recent_orders || [];
+        if (!orders.length) {
+            body.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#55556e;padding:40px;">No orders in this range.</td></tr>';
+            return;
+        }
+
+        var statusColors = {
+            PENDING: '#f59e0b',
+            CONFIRMED: '#3b82f6',
+            PREPARING: '#8b5cf6',
+            READY: '#06b6d4',
+            DELIVERED: '#2fa06a',
+            CANCELLED: '#e54545'
+        };
+
+        body.innerHTML = orders.map(function(o) {
+            var badgeColor = statusColors[o.status] || '#888';
+            var shortId = (o.id || '').slice(0, 8);
+            var date = o.created_at ? new Date(o.created_at).toLocaleString('en-NG', {dateStyle:'short', timeStyle:'short'}) : '-';
+            return '<tr>' +
+                '<td style="font-family:monospace;font-size:.75rem;">' + shortId + '</td>' +
+                '<td><b>' + (o.room_number || '-') + '</b></td>' +
+                '<td>' + escapeFo(o.guest_display_name || '-') + '</td>' +
+                '<td style="max-width:260px;">' + escapeFo(o.items_summary || '') + '</td>' +
+                '<td>₦' + Number(o.total || 0).toLocaleString() + '</td>' +
+                '<td><span style="display:inline-block;padding:3px 10px;border-radius:10px;font-size:.7rem;font-weight:700;background:' + badgeColor + '22;color:' + badgeColor + ';">' + o.status + '</span></td>' +
+                '<td style="font-size:.75rem;color:var(--text-dim);">' + date + '</td>' +
+            '</tr>';
+        }).join('');
+    } catch (e) {
+        console.error('loadFoodOrders error:', e);
+        if (body) body.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#e54545;padding:30px;">Failed to load orders: ' + e.message + '</td></tr>';
+    }
+}
+
+function escapeFo(s) {
+    return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+</script>
 
 </body>
 </html>
