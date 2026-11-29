@@ -278,6 +278,7 @@ button{border:none;background:none;cursor:pointer;font-family:inherit;color:inhe
     <div class="fin-tabs">
         <button class="fin-tab active" onclick="switchTab('payments')">Payments</button>
         <button class="fin-tab" onclick="switchTab('food-orders')">&#127869; Food Orders</button>
+        <button class="fin-tab" onclick="switchTab('calls')">&#128222; Call History</button>
         <button class="fin-tab" onclick="switchTab('transactions')">Transactions</button>
         <button class="fin-tab" onclick="switchTab('revenue')">Revenue</button>
         <button class="fin-tab" onclick="switchTab('subscription')">Subscription</button>
@@ -319,6 +320,56 @@ button{border:none;background:none;cursor:pointer;font-family:inherit;color:inhe
                 <table class="data-table">
                     <thead><tr><th>Order ID</th><th>Room</th><th>Guest</th><th>Items</th><th>Total</th><th>Status</th><th>Date</th></tr></thead>
                     <tbody id="foOrdersBody"><tr><td colspan="7" style="text-align:center;color:#55556e;padding:40px;">Loading...</td></tr></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- CALL HISTORY -->
+    <div id="tab-calls" class="fin-content">
+        <!-- KPI cards -->
+        <div class="rev-grid" style="margin-bottom:16px;">
+            <div class="rev-card"><div class="rev-icon">&#128222;</div><div class="rev-sub">Total Calls</div><div class="rev-amount" id="chTotal">0</div></div>
+            <div class="rev-card"><div class="rev-icon">&#9989;</div><div class="rev-sub">Answered</div><div class="rev-amount" id="chAnswered" style="color:#2fa06a;">0</div></div>
+            <div class="rev-card"><div class="rev-icon">&#10060;</div><div class="rev-sub">Missed</div><div class="rev-amount" id="chMissed" style="color:#e54545;">0</div></div>
+            <div class="rev-card"><div class="rev-icon">&#9201;</div><div class="rev-sub">Avg Duration</div><div class="rev-amount" id="chAvg">0:00</div></div>
+        </div>
+
+        <!-- Filters -->
+        <div style="display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap;align-items:center;">
+            <div style="display:flex;gap:4px;background:var(--card);padding:4px;border-radius:10px;border:1px solid var(--border);">
+                <button class="ch-range" data-range="today" onclick="loadCallHistory('today')" style="padding:6px 12px;font-size:.78rem;font-weight:600;border:none;background:transparent;color:var(--text-dim);border-radius:7px;cursor:pointer;">Today</button>
+                <button class="ch-range" data-range="week" onclick="loadCallHistory('week')" style="padding:6px 12px;font-size:.78rem;font-weight:600;border:none;background:transparent;color:var(--text-dim);border-radius:7px;cursor:pointer;">Week</button>
+                <button class="ch-range" data-range="month" onclick="loadCallHistory('month')" style="padding:6px 12px;font-size:.78rem;font-weight:600;border:none;background:transparent;color:var(--text-dim);border-radius:7px;cursor:pointer;">Month</button>
+                <button class="ch-range" data-range="all" onclick="loadCallHistory('all')" style="padding:6px 12px;font-size:.78rem;font-weight:600;border:none;background:transparent;color:var(--text-dim);border-radius:7px;cursor:pointer;">All</button>
+            </div>
+            <select id="chStatusFilter" onchange="loadCallHistory()" style="padding:8px 12px;background:var(--card);border:1px solid var(--border);border-radius:10px;color:var(--text);font-size:.82rem;font-family:inherit;">
+                <option value="">All statuses</option>
+                <option value="CONNECTED">Answered</option>
+                <option value="MISSED">Missed</option>
+                <option value="DECLINED">Declined</option>
+                <option value="RINGING">Ringing</option>
+            </select>
+        </div>
+
+        <!-- Per-staff KPI -->
+        <div class="table-card" style="margin-bottom:16px;">
+            <div class="table-header"><h3>Per-Staff Performance</h3></div>
+            <div class="table-wrapper">
+                <table class="data-table">
+                    <thead><tr><th>Staff</th><th>Position</th><th>Answered</th><th>Avg Duration</th><th>Total Time</th></tr></thead>
+                    <tbody id="chStaffBody"><tr><td colspan="5" style="text-align:center;color:#55556e;padding:30px;">Loading...</td></tr></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Recent calls -->
+        <div class="table-card">
+            <div class="table-header"><h3>Recent Calls</h3></div>
+            <div class="table-wrapper">
+                <table class="data-table">
+                    <thead><tr><th>Time</th><th>Room</th><th>Department</th><th>Answered By</th><th>Status</th><th>Duration</th></tr></thead>
+                    <tbody id="chCallsBody"><tr><td colspan="6" style="text-align:center;color:#55556e;padding:30px;">Loading...</td></tr></tbody>
                 </table>
             </div>
         </div>
@@ -418,11 +469,12 @@ function switchTab(tab){
     document.querySelectorAll(".nav-item").forEach(function(n){n.classList.remove("active");});
     document.querySelector(".fin-tab[onclick*='"+tab+"']")?.classList.add("active");
     document.getElementById("tab-"+tab).classList.add("active");
-    var titles={payments:["Guest Payments","Track all payments."],"food-orders":["Food Orders","Revenue and orders from the menu."],transactions:["Transactions","Financial ledger."],revenue:["Revenue","Overview of revenue."],subscription:["Subscription","Manage your plan."]};
+    var titles={payments:["Guest Payments","Track all payments."],"food-orders":["Food Orders","Revenue and orders from the menu."],calls:["Call History","Calls, durations, and staff performance."],transactions:["Transactions","Financial ledger."],revenue:["Revenue","Overview of revenue."],subscription:["Subscription","Manage your plan."]};
     document.getElementById("finTitle").textContent=titles[tab][0];
     document.getElementById("finSubtitle").textContent=titles[tab][1];
     if(tab==="subscription")loadSubscription();
     if(tab==="food-orders")loadFoodOrders();
+    if(tab==="calls")loadCallHistory();
     if(window.innerWidth<=768)toggleSidebar();
 }
 
@@ -637,6 +689,106 @@ function escapeFo(s) {
     return String(s == null ? '' : s)
         .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+// ============================================================
+// Call History tab
+// ============================================================
+var _chCurrentRange = 'week';
+
+function formatCallDuration(secs) {
+    secs = Math.max(0, Math.round(secs || 0));
+    var m = Math.floor(secs / 60);
+    var s = secs % 60;
+    return m + ':' + (s < 10 ? '0' : '') + s;
+}
+
+function escapeCall(s) {
+    return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+async function loadCallHistory(rangeOverride) {
+    if (rangeOverride) _chCurrentRange = rangeOverride;
+    var range = _chCurrentRange;
+
+    // Update range pills
+    document.querySelectorAll('.ch-range').forEach(function(b) {
+        if (b.getAttribute('data-range') === range) {
+            b.style.background = 'var(--gold)';
+            b.style.color = 'var(--bg)';
+        } else {
+            b.style.background = 'transparent';
+            b.style.color = 'var(--text-dim)';
+        }
+    });
+
+    var status = (document.getElementById('chStatusFilter') || {}).value || '';
+    var url = API + '/calls/owner/history/?range=' + encodeURIComponent(range);
+    if (status) url += '&status=' + encodeURIComponent(status);
+
+    try {
+        var r = await fetch(url, { headers: headers });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        var data = await r.json();
+
+        var k = data.kpis || {};
+        document.getElementById('chTotal').textContent = String(k.total_calls || 0);
+        document.getElementById('chAnswered').textContent = String(k.answered || 0);
+        document.getElementById('chMissed').textContent = String(k.missed || 0);
+        document.getElementById('chAvg').textContent = formatCallDuration(k.avg_duration_sec || 0);
+
+        // Per-staff
+        var staffBody = document.getElementById('chStaffBody');
+        var staff = data.per_staff || [];
+        if (!staff.length) {
+            staffBody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#55556e;padding:30px;">No answered calls in this range.</td></tr>';
+        } else {
+            staffBody.innerHTML = staff.map(function(s) {
+                return '<tr>' +
+                    '<td><b>' + escapeCall(s.staff_name || '-') + '</b></td>' +
+                    '<td style="color:var(--text-dim);font-size:.78rem;">' + escapeCall(s.position || '-') + '</td>' +
+                    '<td>' + (s.answered || 0) + '</td>' +
+                    '<td>' + formatCallDuration(s.avg_duration_sec || 0) + '</td>' +
+                    '<td>' + formatCallDuration(s.total_duration_sec || 0) + '</td>' +
+                '</tr>';
+            }).join('');
+        }
+
+        // Recent calls
+        var callsBody = document.getElementById('chCallsBody');
+        var calls = data.recent_calls || [];
+        var statusColors = {
+            CONNECTED: '#2fa06a',
+            ENDED: '#2fa06a',
+            MISSED: '#e54545',
+            DECLINED: '#e2412c',
+            RINGING: '#f59e0b'
+        };
+        if (!calls.length) {
+            callsBody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#55556e;padding:30px;">No calls in this range.</td></tr>';
+        } else {
+            callsBody.innerHTML = calls.map(function(c) {
+                var badge = statusColors[c.status] || '#888';
+                var t = c.started_at ? new Date(c.started_at).toLocaleString('en-NG', {dateStyle:'short', timeStyle:'short'}) : '-';
+                return '<tr>' +
+                    '<td style="font-size:.75rem;color:var(--text-dim);">' + t + '</td>' +
+                    '<td><b>' + escapeCall(c.room || '-') + '</b></td>' +
+                    '<td>' + escapeCall(c.department || '-') + '</td>' +
+                    '<td>' + escapeCall(c.answered_by || '—') + '</td>' +
+                    '<td><span style="display:inline-block;padding:3px 10px;border-radius:10px;font-size:.7rem;font-weight:700;background:' + badge + '22;color:' + badge + ';">' + c.status + '</span></td>' +
+                    '<td>' + formatCallDuration(c.duration_sec || 0) + '</td>' +
+                '</tr>';
+            }).join('');
+        }
+    } catch (e) {
+        console.error('loadCallHistory error:', e);
+        var sb = document.getElementById('chStaffBody');
+        var cb = document.getElementById('chCallsBody');
+        if (sb) sb.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#e54545;padding:30px;">Failed to load: ' + e.message + '</td></tr>';
+        if (cb) cb.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#e54545;padding:30px;">Failed to load: ' + e.message + '</td></tr>';
+    }
 }
 </script>
 
