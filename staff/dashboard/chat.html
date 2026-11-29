@@ -110,6 +110,20 @@ a{text-decoration:none;color:inherit}button{border:none;background:none;cursor:p
 .voice-note{display:flex;flex-direction:column;gap:4px;margin:2px 0}
 .voice-note audio{width:100%;max-width:260px;height:36px;border-radius:18px;outline:none}
 .voice-note .vn-dur{font-size:.7rem;opacity:.65;font-weight:600}
+
+.mic-btn{width:38px;height:38px;border-radius:50%;background:rgba(255,255,255,.06);border:1px solid var(--border);color:var(--text);font-size:1.05rem;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;flex-shrink:0;transition:all .2s}
+.mic-btn:active{transform:scale(.92)}
+.mic-btn.recording{background:#e54545;border-color:#e54545;color:#fff;animation:staffMicPulse 1s infinite}
+@keyframes staffMicPulse{0%,100%{box-shadow:0 0 0 0 rgba(229,69,69,.6)}50%{box-shadow:0 0 0 10px rgba(229,69,69,0)}}
+.recording-overlay{position:fixed;inset:0;background:rgba(6,6,20,.92);backdrop-filter:blur(14px);z-index:10000;display:none;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;color:#eaeaf0}
+.recording-overlay.active{display:flex}
+.rec-indicator{font-size:1rem;font-weight:800;color:#e54545;letter-spacing:.1em;margin-bottom:16px}
+.rec-timer{font-family:monospace;font-size:3.5rem;font-weight:800;color:#e4af3e;margin-bottom:12px}
+.rec-hint{font-size:.8rem;color:rgba(234,234,240,.6);margin-bottom:24px;max-width:280px}
+.rec-actions{display:flex;gap:16px}
+.rec-cancel-btn,.rec-stop-btn{padding:14px 28px;border-radius:14px;border:none;font-weight:700;font-size:.9rem;cursor:pointer;font-family:inherit}
+.rec-stop-btn{background:#e4af3e;color:#0c0c18}
+.rec-cancel-btn{background:rgba(255,255,255,.08);color:#eaeaf0;border:1px solid rgba(255,255,255,.2)}
 </style>
 </head>
 <body>
@@ -173,8 +187,19 @@ a{text-decoration:none;color:inherit}button{border:none;background:none;cursor:p
       <div class="convo-empty"><div class="icon">💬</div><p>Select a conversation from the inbox to view messages.</p></div>
     </div>
     <div class="convo-input" id="convoInput" style="display:none">
+      <button class="mic-btn" id="staffMic" title="Record voice note">🎤</button>
       <input type="text" id="msgInput" placeholder="Type your reply..." onkeydown="if(event.key==='Enter')sendMessage()">
       <button class="send-btn" id="sendBtn" onclick="sendMessage()">➤</button>
+    </div>
+
+    <div class="recording-overlay" id="recordingOverlay">
+      <div class="rec-indicator">● REC</div>
+      <div class="rec-timer" id="recTimer">0:00</div>
+      <div class="rec-hint">Tap 🎤 again to stop and send, or Cancel to discard</div>
+      <div class="rec-actions">
+        <button class="rec-cancel-btn" id="recCancel">Cancel</button>
+        <button class="rec-stop-btn" id="recStop">Stop &amp; Send</button>
+      </div>
     </div>
   </div>
 </main>
@@ -654,6 +679,159 @@ function relativeTime(iso) {
     } catch (e) { return ''; }
 }
 </script>
-  <script src="call-ring.js" defer></script>
+  <script src="call-ring.js" defer>
+// ============================================================
+// Voice Recording (Staff)
+// ============================================================
+var staffVoiceRecorder = null;
+var staffVoiceChunks = [];
+var staffVoiceStart = 0;
+var staffVoiceTimerInterval = null;
+var STAFF_VOICE_MAX_S = 60;
+
+function pickStaffVoiceMime() {
+    var types = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4", "audio/mpeg"];
+    if (typeof MediaRecorder === "undefined" || !MediaRecorder.isTypeSupported) return "";
+    for (var i = 0; i < types.length; i++) if (MediaRecorder.isTypeSupported(types[i])) return types[i];
+    return "";
+}
+
+function formatStaffVoiceDuration(secs) {
+    secs = Math.max(0, Math.round(secs || 0));
+    var m = Math.floor(secs / 60);
+    var s = secs % 60;
+    return m + ":" + (s < 10 ? "0" : "") + s;
+}
+
+async function startStaffVoiceRecording() {
+    if (!activeThreadId || currentTab !== "live") {
+        alert("Open a live thread first");
+        return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        alert("Microphone not supported on this browser");
+        return;
+    }
+    try {
+        var stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        var mime = pickStaffVoiceMime();
+        var opts = mime ? { mimeType: mime } : {};
+        staffVoiceRecorder = new MediaRecorder(stream, opts);
+        staffVoiceChunks = [];
+        staffVoiceRecorder.ondataavailable = function(e) { if (e.data && e.data.size > 0) staffVoiceChunks.push(e.data); };
+        staffVoiceRecorder.onstop = function() { stream.getTracks().forEach(function(t) { t.stop(); }); };
+        staffVoiceRecorder.start();
+        staffVoiceStart = Date.now();
+
+        var overlay = document.getElementById("recordingOverlay");
+        var timerEl = document.getElementById("recTimer");
+        var micBtn = document.getElementById("staffMic");
+        if (overlay) overlay.classList.add("active");
+        if (micBtn) micBtn.classList.add("recording");
+        if (timerEl) timerEl.textContent = "0:00";
+
+        staffVoiceTimerInterval = setInterval(function() {
+            var elapsed = Math.floor((Date.now() - staffVoiceStart) / 1000);
+            if (timerEl) timerEl.textContent = formatStaffVoiceDuration(elapsed);
+            if (elapsed >= STAFF_VOICE_MAX_S) stopStaffVoiceRecording(false);
+        }, 200);
+    } catch (e) {
+        if (e.name === "NotAllowedError") alert("Microphone access denied");
+        else if (e.name === "NotFoundError") alert("No microphone found");
+        else alert("Mic error: " + e.message);
+        console.error("[staff-voice] start:", e);
+    }
+}
+
+function stopStaffVoiceRecording(cancel) {
+    if (staffVoiceTimerInterval) { clearInterval(staffVoiceTimerInterval); staffVoiceTimerInterval = null; }
+    var overlay = document.getElementById("recordingOverlay");
+    var micBtn = document.getElementById("staffMic");
+    if (overlay) overlay.classList.remove("active");
+    if (micBtn) micBtn.classList.remove("recording");
+    if (!staffVoiceRecorder) return;
+
+    var rec = staffVoiceRecorder;
+    var duration = Math.max(1, Math.round((Date.now() - staffVoiceStart) / 1000));
+
+    if (cancel) {
+        try { rec.onstop = null; rec.stop(); } catch(e){}
+        rec.stream.getTracks().forEach(function(t){ t.stop(); });
+        staffVoiceChunks = [];
+        staffVoiceRecorder = null;
+        return;
+    }
+
+    rec.onstop = async function() {
+        rec.stream.getTracks().forEach(function(t){ t.stop(); });
+        if (staffVoiceChunks.length === 0) { staffVoiceRecorder = null; return; }
+        var mime = (staffVoiceChunks[0] && staffVoiceChunks[0].type) || "audio/webm";
+        var blob = new Blob(staffVoiceChunks, { type: mime });
+        staffVoiceRecorder = null;
+        staffVoiceChunks = [];
+        await uploadStaffVoiceNote(blob, duration);
+    };
+    try { rec.stop(); } catch(e) { console.error("[staff-voice] stop:", e); }
+}
+
+async function uploadStaffVoiceNote(blob, duration) {
+    if (!activeThreadId) return;
+    var ext = blob.type.indexOf("mp4") >= 0 ? "m4a" : (blob.type.indexOf("ogg") >= 0 ? "ogg" : "webm");
+
+    var optimistic = {
+        id: "pending-" + Date.now(),
+        sender_type: "staff",
+        sender_name: (user.full_name || user.email) + " (" + (staff.department || "Staff") + ")",
+        content: "",
+        audio_url: URL.createObjectURL(blob),
+        audio_duration: duration,
+        created_at: new Date().toISOString()
+    };
+    appendMessage(optimistic);
+
+    var form = new FormData();
+    form.append("audio_file", blob, "voice." + ext);
+    form.append("audio_duration", String(duration));
+
+    try {
+        var res = await fetch(API + "/chat/staff/threads/" + activeThreadId + "/messages/", {
+            method: "POST",
+            headers: { "Authorization": "Bearer " + token },
+            body: form
+        });
+        if (!res.ok) {
+            var err = await res.json().catch(function(){ return {}; });
+            alert("Upload failed: " + (err.error || res.status));
+            return;
+        }
+        var real = await res.json();
+        for (var i = 0; i < activeThreadMessages.length; i++) {
+            if (activeThreadMessages[i].id === optimistic.id) {
+                activeThreadMessages[i] = real;
+                break;
+            }
+        }
+        renderMessages();
+    } catch (e) {
+        console.error("[staff-voice] upload:", e);
+        alert("Network error");
+    }
+}
+
+// Wire mic button
+document.addEventListener("DOMContentLoaded", function() {
+    var micBtn = document.getElementById("staffMic");
+    if (micBtn) {
+        micBtn.addEventListener("click", function() {
+            if (staffVoiceRecorder && staffVoiceRecorder.state === "recording") stopStaffVoiceRecording(false);
+            else startStaffVoiceRecording();
+        });
+    }
+    var recCancel = document.getElementById("recCancel");
+    if (recCancel) recCancel.addEventListener("click", function() { stopStaffVoiceRecording(true); });
+    var recStop = document.getElementById("recStop");
+    if (recStop) recStop.addEventListener("click", function() { stopStaffVoiceRecording(false); });
+});
+</script>
 </body>
 </html>
