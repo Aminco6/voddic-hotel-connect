@@ -583,8 +583,10 @@ function handleIncomingMessage(data) {
     // If current thread → append live, BUT skip if it's my own message
     // (the REST response already added it; WS echo would duplicate)
     if (threadId === activeThreadId) {
-        if (msg.sender_type === 'staff' || msg.sender_type === 'manager' || msg.sender_type === 'owner') {
-            return;  // my own message coming back — already rendered by sendMessage
+        // Skip only staff's OWN messages (already rendered by sendMessage).
+        // Owner messages are from a different user — MUST be appended live.
+        if (msg.sender_type === 'staff' || msg.sender_type === 'manager') {
+            return;
         }
         appendMessage(msg);
     }
