@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>My Notifications — Voddic Hotel Connect</title>
+<meta name="theme-color" content="#0f0f1a">
+<link rel="manifest" href="/staff/manifest.json">
+<link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0c0c18;--card:#151528;--gold:#e4af3e;--danger:#e2412c;--success:#2fa06a;--warning:#f59e0b;--info:#3b82f6;--text:#eaeaf0;--text-dim:#8a8aa8;--border:rgba(255,255,255,.06)}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Plus Jakarta Sans',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;line-height:1.6}
+a{text-decoration:none;color:inherit}button{border:none;background:none;cursor:pointer;font-family:inherit;color:inherit}
+::-webkit-scrollbar{width:5px}::-webkit-scrollbar-track{background:#12121f}::-webkit-scrollbar-thumb{background:#2a2a45;border-radius:3px}
+
+.mobile-header{display:none;position:fixed;top:0;left:0;right:0;height:60px;background:rgba(12,12,24,.92);backdrop-filter:blur(16px);border-bottom:1px solid var(--border);z-index:1000;align-items:center;justify-content:space-between;padding:0 16px}
+.menu-toggle{width:42px;height:42px;display:flex;align-items:center;justify-content:center;font-size:1.25rem;border-radius:10px;background:rgba(255,255,255,.05)}
+.mobile-title{font-size:1rem;font-weight:700;color:#f0f0f5}
+.sidebar-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);backdrop-filter:blur(4px);z-index:1100}
+.sidebar-overlay.active{display:block}
+.sidebar{position:fixed;top:0;left:0;width:272px;height:100vh;background:#101020;border-right:1px solid var(--border);z-index:1200;display:flex;flex-direction:column;overflow-y:auto;transition:transform .35s}
+.sidebar-header{display:flex;align-items:center;justify-content:space-between;padding:20px 18px 16px;border-bottom:1px solid var(--border)}
+.sidebar-logo{display:flex;align-items:center;gap:12px}.logo-icon{font-size:1.6rem}
+.sidebar-logo h2{font-size:.95rem;font-weight:800;color:#f5f5fa}
+.hotel-name{font-size:.72rem;color:var(--text-dim);margin-top:2px}
+.sidebar-close{display:none;width:32px;height:32px;align-items:center;justify-content:center;font-size:1rem;color:var(--text-dim)}
+.sidebar-nav{flex:1;padding:12px 0}
+.nav-section-title{font-size:.62rem;font-weight:700;color:#55556e;letter-spacing:.08em;text-transform:uppercase;padding:14px 20px 6px}
+.nav-item{display:flex;align-items:center;gap:10px;padding:9px 20px;font-size:.82rem;font-weight:500;color:#9a9ab8;transition:all .18s;border-left:3px solid transparent;cursor:pointer}
+.nav-item:hover{color:#e0e0f0;background:rgba(255,255,255,.03)}
+.nav-item.active{color:#f0f0f8;background:rgba(228,175,62,.08);border-left-color:var(--gold)}
+.nav-icon{font-size:.95rem;width:22px;text-align:center}
+.nav-badge{margin-left:auto;font-size:.65rem;font-weight:700;background:var(--gold);color:#000;padding:2px 7px;border-radius:10px;min-width:20px;text-align:center}
+.sidebar-footer{padding:16px 18px;border-top:1px solid var(--border)}
+.user-info{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.user-avatar{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,var(--gold),#c48a20);display:flex;align-items:center;justify-content:center;font-size:.85rem;font-weight:800;color:#000}
+.user-name{font-size:.82rem;font-weight:600}.user-role{font-size:.7rem;color:var(--text-dim)}
+.logout-btn{width:100%;padding:9px 14px;font-size:.78rem;font-weight:600;color:#b0b0c8;border-radius:8px;text-align:left}
+.logout-btn:hover{background:rgba(229,69,69,.1);color:#e54545}
+.main-content{margin-left:272px;min-height:100vh;padding:28px 32px 40px}
+.page-header{margin-bottom:24px}
+.page-title{font-size:1.75rem;font-weight:800;color:#f5f5fa}
+.page-sub{font-size:.85rem;color:var(--text-dim);margin-top:6px}
+.card{background:var(--card);border-radius:14px;padding:20px;border:1px solid var(--border);margin-bottom:16px}
+.card-title{font-size:.95rem;font-weight:700;margin-bottom:6px}
+.card-help{font-size:.78rem;color:var(--text-dim);margin-bottom:14px}
+
+/* Notification matrix table */
+.notif-table{width:100%;border-collapse:collapse;font-size:.85rem}
+.notif-table th{text-align:left;padding:10px 12px;color:var(--text-dim);font-size:.7rem;letter-spacing:.08em;text-transform:uppercase;font-weight:700;border-bottom:1px solid var(--border)}
+.notif-table th.center,.notif-table td.center{text-align:center;width:80px}
+.notif-table td{padding:12px;border-bottom:1px solid var(--border)}
+.notif-table tr:last-child td{border-bottom:none}
+.notif-table tr:hover{background:rgba(255,255,255,.02)}
+.dept-name{font-weight:600;color:var(--text)}
+.own-dept-pill{display:inline-block;margin-left:6px;padding:1px 8px;font-size:.6rem;font-weight:700;background:rgba(228,175,62,.15);color:var(--gold);border-radius:10px;text-transform:uppercase;letter-spacing:.06em}
+
+/* Toggle switch */
+.switch{position:relative;display:inline-block;width:44px;height:24px}
+.switch input{opacity:0;width:0;height:0}
+.slider{position:absolute;cursor:pointer;inset:0;background:#2a2a45;border-radius:24px;transition:.25s}
+.slider:before{position:absolute;content:"";height:18px;width:18px;left:3px;bottom:3px;background:#f0f0f8;border-radius:50%;transition:.25s}
+.switch input:checked + .slider{background:var(--gold)}
+.switch input:checked + .slider:before{transform:translateX(20px);background:#0c0c18}
+
+/* Global toggle row */
+.global-row{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;background:rgba(255,255,255,.02);border-radius:10px;margin-bottom:10px}
+.global-row .label{font-size:.9rem;font-weight:600}
+.global-row .hint{font-size:.72rem;color:var(--text-dim);margin-top:2px}
+.global-row.disabled{opacity:.5;pointer-events:none}
+
+/* Save bar */
+.save-bar{position:sticky;bottom:16px;margin-top:20px;display:flex;justify-content:flex-end;gap:10px;background:var(--card);padding:14px;border-radius:12px;border:1px solid var(--border);box-shadow:0 -4px 16px rgba(0,0,0,.3)}
+.btn{padding:10px 20px;border-radius:9px;font-size:.85rem;font-weight:700;transition:.2s}
+.btn-gold{background:linear-gradient(135deg,#e4af3e,#c98e22);color:#0c0c18}
+.btn-gold:hover{opacity:.9}
+.btn-ghost{background:rgba(255,255,255,.05);color:var(--text)}
+.btn-ghost:hover{background:rgba(255,255,255,.08)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.status-msg{padding:10px 14px;border-radius:8px;font-size:.82rem;margin-bottom:14px;display:none}
+.status-msg.success{display:block;background:rgba(47,160,106,.12);color:var(--success);border:1px solid rgba(47,160,106,.3)}
+.status-msg.error{display:block;background:rgba(226,65,44,.12);color:var(--danger);border:1px solid rgba(226,65,44,.3)}
+.status-msg.info{display:block;background:rgba(59,130,246,.12);color:var(--info);border:1px solid rgba(59,130,246,.3)}
+
+.info-banner{background:rgba(59,130,246,.1);border:1px solid rgba(59,130,246,.25);color:#cfe0ff;padding:12px 16px;border-radius:10px;font-size:.8rem;margin-bottom:16px}
+
+@media(max-width:768px){
+  .mobile-header{display:flex}.sidebar{transform:translateX(-100%);width:280px}.sidebar.open{transform:translateX(0)}.sidebar-close{display:flex}
+  .main-content{margin-left:0;padding:76px 16px 32px}.page-title{font-size:1.3rem}
+  .notif-table th.center,.notif-table td.center{width:60px}
+}
+</style>
+</head>
+<body>
+
+<header class="mobile-header">
+  <button class="menu-toggle" onclick="toggleSidebar()">&#9776;</button>
+  <span class="mobile-title">My Notifications</span>
+  <div style="width:42px"></div>
+</header>
+
+<div class="sidebar-overlay" id="sidebarOverlay" onclick="toggleSidebar()"></div>
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-header">
+    <div class="sidebar-logo">
+      <div class="logo-icon">&#127976;</div>
+      <div><h2 id="sidebarHotel">Hotel</h2><p class="hotel-name" id="sidebarDept">Staff</p></div>
+    </div>
+    <button class="sidebar-close" onclick="toggleSidebar()">&#10005;</button>
+  </div>
+  <nav class="sidebar-nav">
+    <div class="nav-section-title">Dashboard</div>
+    <a class="nav-item" href="index.html"><span class="nav-icon">&#128682;</span> Rooms</a>
+    <a class="nav-item" href="shift-calendar.html"><span class="nav-icon">&#128197;</span> Shift Calendar</a>
+    <a class="nav-item" href="shift-management.html"><span class="nav-icon">&#128203;</span> Shift Management</a>
+    <a class="nav-item" href="promotional.html"><span class="nav-icon">&#128227;</span> Promotional Messages</a>
+    <a class="nav-item" href="chat.html"><span class="nav-icon">&#128172;</span> Chat</a>
+    <a class="nav-item" href="orders.html"><span class="nav-icon">&#127869;</span> Orders</a>
+    <a class="nav-item" href="call.html"><span class="nav-icon">&#128222;</span> Calls</a>
+    <a class="nav-item active" href="notifications.html"><span class="nav-icon">&#128276;</span> My Notifications</a>
+  </nav>
+  <div class="sidebar-footer">
+    <div class="user-info">
+      <div class="user-avatar" id="userAvatar">S</div>
+      <div><div class="user-name" id="userName">Staff</div><div class="user-role" id="userRole">Loading...</div></div>
+    </div>
+    <button class="logout-btn" onclick="logout()">&#128682; Sign Out</button>
+  </div>
+</aside>
+
+<main class="main-content">
+  <div class="page-header">
+    <h1 class="page-title">🔔 My Notifications</h1>
+    <p class="page-sub">Choose which chats and orders you get push notifications for. Emergencies always notify you.</p>
+  </div>
+
+  <div class="status-msg" id="statusMsg"></div>
+
+  <div class="info-banner">
+    ℹ️ <strong>Emergencies are always ON.</strong> You will receive emergency alerts regardless of these settings — safety first.
+  </div>
+
+  <div class="card">
+    <div class="card-title">Global overrides</div>
+    <div class="card-help">When ON, you receive <strong>all</strong> chats/orders hotel-wide, ignoring the department matrix below.</div>
+
+    <div class="global-row" id="globalChatRow">
+      <div>
+        <div class="label">📨 Receive ALL chats</div>
+        <div class="hint">Any department's chat message will notify you</div>
+      </div>
+      <label class="switch"><input type="checkbox" id="globalChatToggle"><span class="slider"></span></label>
+    </div>
+
+    <div class="global-row" id="globalOrdersRow">
+      <div>
+        <div class="label">🍽️ Receive ALL orders</div>
+        <div class="hint">Every new food order in the hotel will notify you</div>
+      </div>
+      <label class="switch"><input type="checkbox" id="globalOrdersToggle"><span class="slider"></span></label>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Department matrix</div>
+    <div class="card-help">Toggle notifications per department. Your own department is highlighted.</div>
+
+    <table class="notif-table">
+      <thead>
+        <tr>
+          <th>Department</th>
+          <th class="center">Chat</th>
+          <th class="center">Orders</th>
+        </tr>
+      </thead>
+      <tbody id="matrixBody">
+        <tr><td colspan="3" style="text-align:center;color:var(--text-dim);padding:20px;">Loading…</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="save-bar">
+    <button class="btn btn-ghost" id="reloadBtn" onclick="loadPrefs()">↺ Reload</button>
+    <button class="btn btn-gold" id="saveBtn" onclick="savePrefs()">Save Changes</button>
+  </div>
+</main>
+
+<script>
+const API = "https://connectapi.voddic.com.ng/api/v1";
+const _savedToken = localStorage.getItem("access_token");
+const _user = JSON.parse(localStorage.getItem("user") || "{}");
+const _staff = JSON.parse(localStorage.getItem("staff") || "{}");
+
+if (!_savedToken) window.location.href = "/auth/login.html";
+
+// ---- Sidebar / user chrome ----
+function toggleSidebar() {
+  document.getElementById('sidebar').classList.toggle('open');
+  document.getElementById('sidebarOverlay').classList.toggle('active');
+}
+function logout() {
+  localStorage.removeItem('access_token');
+  localStorage.removeItem('refresh_token');
+  localStorage.removeItem('user');
+  localStorage.removeItem('staff');
+  window.location.href = '/auth/login.html';
+}
+(function populateChrome(){
+  const hotelName = (JSON.parse(localStorage.getItem('hotel') || '{}').name) || 'Hotel';
+  document.getElementById('sidebarHotel').textContent = hotelName;
+  document.getElementById('sidebarDept').textContent = _staff.department_name || _staff.position || 'Staff';
+  const initials = (_user.full_name || _user.email || 'S').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
+  document.getElementById('userAvatar').textContent = initials;
+  document.getElementById('userName').textContent = _user.full_name || _user.email || 'Staff';
+  document.getElementById('userRole').textContent = (_staff.position || _user.role || 'Staff');
+})();
+
+// ---- JWT refresh helper (mirrors chat.html pattern) ----
+function _jwtExp(t){try{return JSON.parse(atob(t.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).exp||0;}catch(e){return 0;}}
+async function _ensureFreshToken(){
+  let tok = localStorage.getItem('access_token');
+  if (!tok) return null;
+  const now = Math.floor(Date.now()/1000);
+  if (_jwtExp(tok) - now > 120) return tok;
+  const rt = localStorage.getItem('refresh_token');
+  if (!rt) return tok;
+  try {
+    const r = await fetch(API + '/auth/token/refresh/', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({refresh: rt})
+    });
+    if (r.ok) { const j = await r.json(); if (j.access) { localStorage.setItem('access_token', j.access); return j.access; } }
+  } catch(e) { console.warn('[notif-prefs] refresh error', e); }
+  return tok;
+}
+async function apiFetch(path, opts={}) {
+  const tok = await _ensureFreshToken();
+  opts.headers = Object.assign({}, opts.headers || {}, { 'Authorization': 'Bearer ' + tok });
+  const r = await fetch(API + path, opts);
+  if (r.status === 401) { logout(); throw new Error('Session expired'); }
+  return r;
+}
+
+// ---- State ----
+let _matrix = [];   // [{department_id, department_name, receive_chat, receive_orders}]
+let _ownDeptId = null;
+
+function setStatus(kind, msg) {
+  const el = document.getElementById('statusMsg');
+  el.className = 'status-msg ' + kind;
+  el.textContent = msg;
+  if (kind === 'success') setTimeout(() => { el.className = 'status-msg'; }, 3000);
+}
+
+async function loadPrefs() {
+  const saveBtn = document.getElementById('saveBtn');
+  saveBtn.disabled = true;
+  try {
+    const r = await apiFetch('/staff/me/notification-prefs/');
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const data = await r.json();
+    _matrix = data.prefs || [];
+
+    // Identify own department from stored staff profile
+    const ownDeptName = (_staff && _staff.department_name) || null;
+    const ownRow = _matrix.find(p => p.department_name === ownDeptName);
+    _ownDeptId = ownRow ? ownRow.department_id : null;
+
+    document.getElementById('globalChatToggle').checked = !!data.receive_all_chats;
+    document.getElementById('globalOrdersToggle').checked = !!data.receive_all_orders;
+    renderMatrix();
+    setStatus('info', 'Loaded ' + _matrix.length + ' department' + (_matrix.length === 1 ? '' : 's'));
+  } catch (e) {
+    setStatus('error', 'Failed to load: ' + e.message);
+  } finally {
+    saveBtn.disabled = false;
+  }
+}
+
+function renderMatrix() {
+  const tbody = document.getElementById('matrixBody');
+  if (!_matrix.length) {
+    tbody.innerHTML = '<tr><td colspan="3" style="text-align:center;color:var(--text-dim);padding:20px;">No departments found.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = _matrix.map(p => {
+    const isOwn = p.department_id === _ownDeptId;
+    return `
+      <tr>
+        <td><span class="dept-name">${escHtml(p.department_name)}</span>${isOwn ? '<span class="own-dept-pill">Your dept</span>' : ''}</td>
+        <td class="center"><label class="switch"><input type="checkbox" data-dept="${p.department_id}" data-field="chat" ${p.receive_chat ? 'checked' : ''}><span class="slider"></span></label></td>
+        <td class="center"><label class="switch"><input type="checkbox" data-dept="${p.department_id}" data-field="orders" ${p.receive_orders ? 'checked' : ''}><span class="slider"></span></label></td>
+      </tr>`;
+  }).join('');
+}
+
+function escHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+async function savePrefs() {
+  const saveBtn = document.getElementById('saveBtn');
+  saveBtn.disabled = true;
+  saveBtn.textContent = 'Saving…';
+
+  // Read matrix state from DOM
+  const prefs = _matrix.map(p => {
+    const chatBox = document.querySelector(`input[data-dept="${p.department_id}"][data-field="chat"]`);
+    const ordBox  = document.querySelector(`input[data-dept="${p.department_id}"][data-field="orders"]`);
+    return {
+      department_id: p.department_id,
+      receive_chat: !!(chatBox && chatBox.checked),
+      receive_orders: !!(ordBox && ordBox.checked)
+    };
+  });
+
+  const body = {
+    receive_all_chats: document.getElementById('globalChatToggle').checked,
+    receive_all_orders: document.getElementById('globalOrdersToggle').checked,
+    prefs: prefs
+  };
+
+  try {
+    const r = await apiFetch('/staff/me/notification-prefs/', {
+      method: 'PUT',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body)
+    });
+    if (!r.ok) {
+      const txt = await r.text();
+      throw new Error('HTTP ' + r.status + ' — ' + txt.slice(0, 200));
+    }
+    const j = await r.json();
+    setStatus('success', '✅ Saved (' + (j.updated || 0) + ' depts updated)');
+    // Sync local state
+    _matrix = prefs.map((p, i) => Object.assign({}, _matrix[i], p));
+  } catch (e) {
+    setStatus('error', 'Save failed: ' + e.message);
+  } finally {
+    saveBtn.disabled = false;
+    saveBtn.textContent = 'Save Changes';
+  }
+}
+
+loadPrefs();
+</script>
+</body>
+</html>

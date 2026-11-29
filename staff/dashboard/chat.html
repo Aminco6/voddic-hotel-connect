@@ -131,7 +131,8 @@ a{text-decoration:none;color:inherit}button{border:none;background:none;cursor:p
     <a class="nav-item" href="orders.html"><span class="nav-icon">&#127869;</span> Orders</a>
     <a class="nav-item" href="call.html"><span class="nav-icon">&#128222;</span> Calls</a>
     <a class="nav-item" data-tab="emergency" href="#"><span class="nav-icon">&#128680;</span> Emergencies <span class="nav-badge emergency" id="emergBadge" style="display:none">0</span></a>
-    <a class="nav-item" id="pwaInstallNav" href="install-pwa.html" style="display:none;"><span class="nav-icon">📱</span> Install App</a>
+    <a class="nav-item" href="notifications.html"><span class="nav-icon">&#128276;</span> My Notifications</a>
+        <a class="nav-item" id="pwaInstallNav" href="install-pwa.html" style="display:none;"><span class="nav-icon">📱</span> Install App</a>
   </nav>
   <div class="sidebar-footer">
     <div class="user-info"><div class="user-avatar" id="userAvatar">S</div><div><div class="user-name" id="userName">Staff</div><div class="user-role" id="userRole">Loading...</div></div></div>
@@ -195,6 +196,38 @@ var activeThreadId = null;
 var activeThreadMessages = [];
 var ws = null;
 var wsReconnectTimer = null;
+
+// ---- JWT refresh helpers (used by connectWS) ----
+function _jwtExp(t) {
+    try {
+        var p = JSON.parse(atob(t.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));
+        return p.exp || 0;
+    } catch (e) { return 0; }
+}
+async function _ensureFreshToken() {
+    var tok = localStorage.getItem('access_token');
+    if (!tok) return null;
+    var exp = _jwtExp(tok);
+    var now = Math.floor(Date.now() / 1000);
+    if (exp - now > 120) return tok;
+    var rt = localStorage.getItem('refresh_token');
+    if (!rt) { console.warn('[staff-ws] no refresh_token, using possibly-stale token'); return tok; }
+    try {
+        var r = await fetch('https://connectapi.voddic.com.ng/api/v1/auth/token/refresh/', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ refresh: rt })
+        });
+        if (!r.ok) { console.error('[staff-ws] refresh failed HTTP', r.status); return tok; }
+        var j = await r.json();
+        if (j.access) {
+            localStorage.setItem('access_token', j.access);
+            console.log('[staff-ws] token refreshed, exp in', _jwtExp(j.access) - now, 's');
+            return j.access;
+        }
+    } catch (e) { console.error('[staff-ws] refresh error', e); }
+    return tok;
+}
 var unreadTotal = 0;
 var searchQuery = '';
 
@@ -476,37 +509,43 @@ async function sendMessage() {
 // ============================================================
 // WebSocket
 // ============================================================
+var _wsBackoff = 5000;
 function connectWS() {
-    if (!token) return;
     if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
 
-    var proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    var host = 'connectapi.voddic.com.ng';
-    if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' ||
-        window.location.hostname.match(/^\d+\.\d+\.\d+\.\d+$/)) {
-        host = window.location.hostname + ':8000';
-    }
-    var url = proto + '//' + host + '/ws/chat/staff/?token=' + encodeURIComponent(token);
+    _ensureFreshToken().then(function (freshToken) {
+        if (!freshToken) { console.warn('[staff-ws] no token, skip connect'); return; }
 
-    try {
-        ws = new WebSocket(url);
-        ws.onopen = function () { console.log("[staff-ws] connected"); };
-        ws.onmessage = function (ev) {
-            try {
-                var data = JSON.parse(ev.data);
-                if (data.event === 'chat_message') handleIncomingMessage(data);
-                else if (data.event === 'thread_update') handleThreadUpdate(data);
-            } catch (e) { console.error("[staff-ws] parse", e); }
-        };
-        ws.onclose = function () {
-            ws = null;
-            if (wsReconnectTimer) clearTimeout(wsReconnectTimer);
-            wsReconnectTimer = setTimeout(connectWS, 5000);
-        };
-        ws.onerror = function (err) { console.error("[staff-ws] error", err); };
-    } catch (e) {
-        console.error("[staff-ws] connect fail", e);
-    }
+        var proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        var host = 'connectapi.voddic.com.ng';
+        if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' ||
+            window.location.hostname.match(/^\d+\.\d+\.\d+\.\d+$/)) {
+            host = window.location.hostname + ':8000';
+        }
+        var url = proto + '//' + host + '/ws/chat/staff/?token=' + encodeURIComponent(freshToken);
+
+        try {
+            ws = new WebSocket(url);
+            ws.onopen = function () { console.log("[staff-ws] connected"); _wsBackoff = 5000; };
+            ws.onmessage = function (ev) {
+                try {
+                    var data = JSON.parse(ev.data);
+                    if (data.event === 'chat_message') handleIncomingMessage(data);
+                    else if (data.event === 'thread_update') handleThreadUpdate(data);
+                } catch (e) { console.error("[staff-ws] parse", e); }
+            };
+            ws.onclose = function () {
+                ws = null;
+                if (wsReconnectTimer) clearTimeout(wsReconnectTimer);
+                console.warn('[staff-ws] closed, retry in', _wsBackoff / 1000, 's');
+                wsReconnectTimer = setTimeout(connectWS, _wsBackoff);
+                _wsBackoff = Math.min(_wsBackoff * 2, 30000);
+            };
+            ws.onerror = function (err) { console.error("[staff-ws] error", err); };
+        } catch (e) {
+            console.error("[staff-ws] connect fail", e);
+        }
+    });
 }
 
 function handleIncomingMessage(data) {
