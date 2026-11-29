@@ -267,6 +267,29 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
 .toast.info{border-left:3px solid #60a5fa}
 .toast.error{border-left:3px solid #e54545}
 @keyframes slideIn{from{opacity:0;transform:translateX(20px)}to{opacity:1;transform:translateX(0)}}
+
+/* ===== Call hotline button (top of home) ===== */
+.hotline-wrap{display:flex;flex-direction:column;align-items:center;margin-top:18px;margin-bottom:6px}
+.hotline-btn{display:flex;flex-direction:column;align-items:center;gap:6px;background:none;border:none;cursor:pointer;padding:8px}
+.hotline-icon{width:64px;height:64px;border-radius:50%;background:linear-gradient(135deg,#e4af3e,#c98e22);display:flex;align-items:center;justify-content:center;font-size:1.8rem;box-shadow:0 4px 20px rgba(228,175,62,.4);animation:hotlinePulse 2.4s infinite}
+.hotline-label{font-size:.72rem;font-weight:700;color:#e4af3e;letter-spacing:.05em;text-transform:uppercase}
+@keyframes hotlinePulse{0%,100%{box-shadow:0 4px 20px rgba(228,175,62,.4);transform:scale(1)}50%{box-shadow:0 4px 30px rgba(228,175,62,.7);transform:scale(1.05)}}
+
+/* ===== Call choice modal ===== */
+.call-choice-modal{position:fixed;inset:0;background:rgba(0,0,0,.78);backdrop-filter:blur(8px);z-index:2200;display:none;align-items:center;justify-content:center;padding:20px}
+.call-choice-modal.active{display:flex}
+.call-choice-box{background:var(--ink-2);border:1px solid var(--line);border-radius:16px;width:100%;max-width:420px;overflow:hidden}
+.call-choice-header{padding:18px 20px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
+.call-choice-title{font-size:1rem;font-weight:700;color:#f0e9d2}
+.call-choice-close{background:none;border:none;color:var(--muted-2);font-size:1.1rem;cursor:pointer;padding:4px}
+.call-choice-body{padding:16px 20px 20px;display:flex;flex-direction:column;gap:10px}
+.call-choice-btn{display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:12px;border:1px solid var(--line);background:var(--ink);cursor:pointer;transition:all .2s;text-align:left;width:100%}
+.call-choice-btn:hover{background:rgba(228,175,62,.08);border-color:rgba(228,175,62,.3)}
+.call-choice-btn:disabled{opacity:.45;cursor:not-allowed}
+.ccb-icon{font-size:1.6rem;flex-shrink:0}
+.ccb-text{display:flex;flex-direction:column;gap:2px;flex:1}
+.ccb-title{font-size:.92rem;font-weight:700;color:#f0e9d2}
+.ccb-hint{font-size:.72rem;color:var(--muted-2)}
 </style>
 </head>
 <body>
@@ -313,6 +336,12 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
         <div class="quick-icons">
             <button class="quick-icon chat" id="quickChat">💬</button>
             <button class="quick-icon call" id="quickMenu">🍽️</button>
+        </div>
+        <div class="hotline-wrap">
+            <button class="hotline-btn" id="hotlineBtn" onclick="openCallChoice(null, 'Reception')" aria-label="Call Reception">
+                <span class="hotline-icon">📞</span>
+                <span class="hotline-label">Call Reception</span>
+            </button>
         </div>
         <div class="checkout-timer">
             <span class="ct-label">Checkout in</span>
@@ -386,6 +415,32 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
         <div class="menu-grid-wrap">
             <div class="menu-grid" id="menuGrid">
                 <div class="menu-empty"><div class="icon">🍽️</div><p>Loading menu…</p></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- CALL CHOICE MODAL -->
+    <div class="call-choice-modal" id="callChoiceModal">
+        <div class="call-choice-box">
+            <div class="call-choice-header">
+                <div class="call-choice-title" id="ccTitle">Call Reception</div>
+                <button class="call-choice-close" onclick="closeCallChoice()">✕</button>
+            </div>
+            <div class="call-choice-body">
+                <button class="call-choice-btn" id="ccAppBtn" onclick="chooseAppCall()">
+                    <span class="ccb-icon">📞</span>
+                    <span class="ccb-text">
+                        <span class="ccb-title">Call via App</span>
+                        <span class="ccb-hint">Ring staff phones · may take up to 90s</span>
+                    </span>
+                </button>
+                <button class="call-choice-btn" id="ccPhoneBtn" onclick="chooseHotelPhone()">
+                    <span class="ccb-icon">☎️</span>
+                    <span class="ccb-text">
+                        <span class="ccb-title">Call Hotel Phone</span>
+                        <span class="ccb-hint">Direct — dials reception immediately</span>
+                    </span>
+                </button>
             </div>
         </div>
     </div>
@@ -976,7 +1031,7 @@ function renderDepartments(departments) {
                 return;
             }
             if (isCallMode) {
-                startCallToDepartment(d.id, d.name);
+                openCallChoice(d.id, d.name);
             } else {
                 openChat(d);
             }
@@ -1936,12 +1991,7 @@ function showOrderBanner(msg, type) {
 }
 
 function callFromMenu() {
-    // Placeholder — WebRTC integration later. For now, use phone if available.
-    if (hotelPhone) {
-        window.location.href = "tel:" + hotelPhone.replace(/\s/g, "");
-    } else {
-        showToast("Call feature coming soon", "info");
-    }
+    openCallChoice(null, "Reception");
 }
 
 function escapeMenuHtml(s) {
@@ -2111,6 +2161,85 @@ function updateMenuActiveBadge() {
         badge.textContent = "🛒 My Orders";
     }
 }
+
+
+// ============================================================
+// Call choice modal (dual-option: app ring vs direct phone)
+// ============================================================
+let _ccDeptId = null;
+let _ccDeptName = null;
+
+function openCallChoice(deptId, deptName) {
+    if (typeof sessionExpired !== 'undefined' && sessionExpired) {
+        if (typeof showExpiredOverlay === 'function') showExpiredOverlay();
+        return;
+    }
+    _ccDeptId = deptId;
+    _ccDeptName = deptName || 'Reception';
+    var titleEl = document.getElementById('ccTitle');
+    if (titleEl) titleEl.textContent = 'Call ' + _ccDeptName;
+
+    // Disable phone option if hotel phone not configured
+    var phoneBtn = document.getElementById('ccPhoneBtn');
+    if (phoneBtn) {
+        if (!hotelPhone) {
+            phoneBtn.disabled = true;
+            phoneBtn.querySelector('.ccb-hint').textContent = 'No phone number on file';
+        } else {
+            phoneBtn.disabled = false;
+            phoneBtn.querySelector('.ccb-hint').textContent = 'Direct — dials ' + hotelPhone;
+        }
+    }
+    var modal = document.getElementById('callChoiceModal');
+    if (modal) modal.classList.add('active');
+}
+
+function closeCallChoice() {
+    var modal = document.getElementById('callChoiceModal');
+    if (modal) modal.classList.remove('active');
+}
+
+function chooseAppCall() {
+    closeCallChoice();
+    if (_ccDeptId && _ccDeptName) {
+        startCallToDepartment(_ccDeptId, _ccDeptName);
+    } else {
+        // No dept selected — open department picker
+        if (typeof goTo === 'function') goTo('departments');
+    }
+}
+
+function chooseHotelPhone() {
+    closeCallChoice();
+    if (!hotelPhone) {
+        showToast('Hotel phone number not configured', 'error');
+        return;
+    }
+    var clean = String(hotelPhone).replace(/\s/g, '');
+
+    // Log as a direct-phone call for owner KPI (best-effort, don't block)
+    try {
+        fetch(API + '/calls/missed/', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                room_number: roomNumber,
+                department_id: _ccDeptId || null,
+                device_id: deviceId,
+                caller_name: 'Direct phone: ' + (_ccDeptName || 'Reception')
+            })
+        }).catch(function() {});
+    } catch (e) {}
+
+    // Trigger tel: dial
+    window.location.href = 'tel:' + clean;
+}
+
+// Close modal on backdrop click
+document.addEventListener('click', function(e) {
+    var m = document.getElementById('callChoiceModal');
+    if (m && e.target === m) closeCallChoice();
+});
 
 </script>
 </body>
