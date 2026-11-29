@@ -543,7 +543,8 @@ function handleIncomingMessage(data) {
   var threadId = data.thread_id;
 
   if (currentTab === 'live' && threadId === activeThreadId) {
-    if (msg.sender_type === 'staff' || msg.sender_type === 'manager' || msg.sender_type === 'owner') {
+    if (msg.sender_type === 'owner') {
+    if (msg.sender_type === 'owner') {
       return;
     }
     appendMessage(msg);
