@@ -238,6 +238,24 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
 .chat-input{display:flex;align-items:center;gap:10px;padding:12px 14px;border-top:1px solid var(--line);background:var(--ink-2)}
 .chat-input input{flex:1;background:rgba(250,246,236,.07);border:1px solid rgba(250,246,236,.14);border-radius:999px;padding:11px 16px;font-size:.88rem;color:var(--paper);outline:none}
 .chat-input input:focus{outline:none;border-color:var(--brass)}
+.mic-btn{width:38px;height:38px;border-radius:50%;background:rgba(250,246,236,.08);border:1px solid rgba(250,246,236,.14);color:var(--paper);font-size:1.1rem;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;flex-shrink:0;transition:all .2s}
+.mic-btn:active{transform:scale(.92)}
+.mic-btn.recording{background:#e54545;border-color:#e54545;color:#fff;animation:micPulse 1s infinite}
+@keyframes micPulse{0%,100%{box-shadow:0 0 0 0 rgba(229,69,69,.6)}50%{box-shadow:0 0 0 10px rgba(229,69,69,0)}}
+
+.voice-note{display:flex;flex-direction:column;gap:4px;margin:2px 0}
+.voice-note audio{width:100%;max-width:260px;height:36px;border-radius:18px;outline:none}
+.voice-note .vn-dur{font-size:.7rem;color:rgba(250,246,236,.6);font-weight:600}
+
+.recording-overlay{position:fixed;inset:0;background:rgba(8,8,20,.85);backdrop-filter:blur(12px);z-index:9000;display:none;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;color:#f0e9d2}
+.recording-overlay.active{display:flex}
+.rec-indicator{font-size:1rem;font-weight:800;color:#e54545;letter-spacing:.1em;margin-bottom:16px;animation:micPulse 1s infinite}
+.rec-timer{font-family:monospace;font-size:3.5rem;font-weight:800;color:#e4af3e;margin-bottom:12px}
+.rec-hint{font-size:.8rem;color:rgba(250,246,236,.6);margin-bottom:24px;max-width:280px}
+.rec-actions{display:flex;gap:16px}
+.rec-cancel-btn,.rec-stop-btn{padding:14px 28px;border-radius:14px;border:none;font-weight:700;font-size:.9rem;cursor:pointer}
+.rec-stop-btn{background:#e4af3e;color:#0c0c18}
+.rec-cancel-btn{background:rgba(250,246,236,.08);color:#f0e9d2;border:1px solid rgba(250,246,236,.2)}
 .send-btn{width:38px;height:38px;border-radius:50%;background:linear-gradient(160deg,var(--brass-light),var(--brass));display:flex;align-items:center;justify-content:center;font-size:1rem}
 
 /* ===== EMERGENCY VIEW ===== */
@@ -387,7 +405,20 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
     <div class="view hidden-right" id="view-chat">
         <div class="nav-header"><button class="back-btn" id="chatBack">←</button><div class="nav-title" id="chatTitle">Chat</div></div>
         <div class="chat-body" id="chatBody"></div>
-        <div class="chat-input"><input type="text" id="chatInput" placeholder="Message..."><button class="send-btn" id="chatSend">➤</button></div>
+        <div class="chat-input">
+            <button class="mic-btn" id="chatMic" title="Tap to record voice note">🎤</button>
+            <input type="text" id="chatInput" placeholder="Message...">
+            <button class="send-btn" id="chatSend">➤</button>
+        </div>
+        <div class="recording-overlay" id="recordingOverlay">
+            <div class="rec-indicator">● REC</div>
+            <div class="rec-timer" id="recTimer">0:00</div>
+            <div class="rec-hint">Tap 🎤 again to stop and send, or Cancel to discard</div>
+            <div class="rec-actions">
+                <button class="rec-cancel-btn" id="recCancel">Cancel</button>
+                <button class="rec-stop-btn" id="recStop">Stop & Send</button>
+            </div>
+        </div>
     </div>
 
 
@@ -1382,6 +1413,30 @@ function formatGuestTime(iso) {
     } catch (e) { return ''; }
 }
 
+function formatVoiceDuration(secs) {
+    secs = Math.max(0, Math.round(secs || 0));
+    var m = Math.floor(secs / 60);
+    var s = secs % 60;
+    return m + ':' + (s < 10 ? '0' : '') + s;
+}
+
+function renderMessageContent(msg) {
+    var parts = [];
+    if (msg.audio_url) {
+        var dur = formatVoiceDuration(msg.audio_duration || 0);
+        parts.push(
+            '<div class="voice-note">' +
+                '<audio controls preload="metadata" src="' + escapeGuestHtml(msg.audio_url) + '"></audio>' +
+                '<span class="vn-dur">🎤 ' + dur + '</span>' +
+            '</div>'
+        );
+    }
+    if (msg.content && msg.content.trim()) {
+        parts.push(escapeGuestHtml(msg.content));
+    }
+    return parts.join('');
+}
+
 function renderGuestThread() {
     var b = document.getElementById("chatBody");
     if (!currentThreadMessages.length) {
@@ -1391,7 +1446,7 @@ function renderGuestThread() {
     b.innerHTML = currentThreadMessages.map(function(m) {
         var isGuest = m.sender_type === 'guest';
         return '<div class="bubble ' + (isGuest ? 'out' : 'in') + '">' +
-            escapeGuestHtml(m.content) +
+            renderMessageContent(m) +
             '<div class="meta">' + escapeGuestHtml(m.sender_name || '') +
                 ' · ' + formatGuestTime(m.created_at) + '</div>' +
         '</div>';
@@ -1481,7 +1536,7 @@ function handleIncomingChatMessage(data) {
     var b = document.getElementById("chatBody");
     var div = document.createElement("div");
     div.className = "bubble in";
-    div.innerHTML = escapeGuestHtml(incoming.content) +
+    div.innerHTML = renderMessageContent(incoming) +
         '<div class="meta">' + escapeGuestHtml(incoming.sender_name || '') +
         ' · ' + formatGuestTime(incoming.created_at) + '</div>';
     b.appendChild(div);
@@ -1551,6 +1606,156 @@ function initChat() {
     document.getElementById("chatInput").addEventListener("keydown", function(e) {
         if (e.key === "Enter") sendGuestMessage();
     });
+
+    // Wire mic button
+    var micBtn = document.getElementById("chatMic");
+    if (micBtn) {
+        micBtn.addEventListener("click", function() {
+            if (voiceRecorder && voiceRecorder.state === "recording") {
+                stopVoiceRecording(false);
+            } else {
+                startVoiceRecording();
+            }
+        });
+    }
+    var recCancelBtn = document.getElementById("recCancel");
+    if (recCancelBtn) {
+        recCancelBtn.addEventListener("click", function() { stopVoiceRecording(true); });
+    }
+    var recStopBtn = document.getElementById("recStop");
+    if (recStopBtn) {
+        recStopBtn.addEventListener("click", function() { stopVoiceRecording(false); });
+    }
+}
+
+// ============================================================
+// Voice Recording
+// ============================================================
+var voiceRecorder = null;
+var voiceChunks = [];
+var voiceRecordStart = 0;
+var voiceTimerInterval = null;
+var voiceAutoStopTimer = null;
+var VOICE_MAX_SECONDS = 60;
+
+function pickVoiceMimeType() {
+    var types = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4", "audio/mpeg"];
+    if (typeof MediaRecorder === "undefined" || !MediaRecorder.isTypeSupported) return "";
+    for (var i = 0; i < types.length; i++) {
+        if (MediaRecorder.isTypeSupported(types[i])) return types[i];
+    }
+    return "";
+}
+
+async function startVoiceRecording() {
+    if (sessionExpired) { showExpiredOverlay(); return; }
+    if (!currentThreadId) { showToast("Open a chat first", "error"); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showToast("Microphone not supported on this browser", "error");
+        return;
+    }
+    try {
+        var stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        var mime = pickVoiceMimeType();
+        var opts = mime ? { mimeType: mime } : {};
+        voiceRecorder = new MediaRecorder(stream, opts);
+        voiceChunks = [];
+        voiceRecorder.ondataavailable = function(e) { if (e.data && e.data.size > 0) voiceChunks.push(e.data); };
+        voiceRecorder.onstop = function() {
+            stream.getTracks().forEach(function(t) { t.stop(); });
+        };
+        voiceRecorder.start();
+        voiceRecordStart = Date.now();
+
+        var overlay = document.getElementById("recordingOverlay");
+        var timerEl = document.getElementById("recTimer");
+        var micBtn = document.getElementById("chatMic");
+        if (overlay) overlay.classList.add("active");
+        if (micBtn) micBtn.classList.add("recording");
+        if (timerEl) timerEl.textContent = "0:00";
+
+        voiceTimerInterval = setInterval(function() {
+            var elapsed = Math.floor((Date.now() - voiceRecordStart) / 1000);
+            if (timerEl) timerEl.textContent = formatVoiceDuration(elapsed);
+            if (elapsed >= VOICE_MAX_SECONDS) {
+                stopVoiceRecording(false);
+            }
+        }, 200);
+    } catch (e) {
+        if (e.name === "NotAllowedError") showToast("Microphone access denied", "error");
+        else if (e.name === "NotFoundError") showToast("No microphone found", "error");
+        else showToast("Mic error: " + e.message, "error");
+        console.error("[voice] start error:", e);
+    }
+}
+
+function stopVoiceRecording(cancel) {
+    if (voiceTimerInterval) { clearInterval(voiceTimerInterval); voiceTimerInterval = null; }
+    var overlay = document.getElementById("recordingOverlay");
+    var micBtn = document.getElementById("chatMic");
+    if (overlay) overlay.classList.remove("active");
+    if (micBtn) micBtn.classList.remove("recording");
+
+    if (!voiceRecorder) return;
+
+    var rec = voiceRecorder;
+    var duration = Math.max(1, Math.round((Date.now() - voiceRecordStart) / 1000));
+
+    if (cancel) {
+        try { rec.onstop = null; rec.stop(); } catch(e) {}
+        rec.stream.getTracks().forEach(function(t) { t.stop(); });
+        voiceChunks = [];
+        voiceRecorder = null;
+        showToast("Recording cancelled", "info");
+        return;
+    }
+
+    rec.onstop = async function() {
+        rec.stream.getTracks().forEach(function(t) { t.stop(); });
+        if (voiceChunks.length === 0) { voiceRecorder = null; return; }
+        var mime = (voiceChunks[0] && voiceChunks[0].type) || "audio/webm";
+        var blob = new Blob(voiceChunks, { type: mime });
+        voiceRecorder = null;
+        voiceChunks = [];
+        await uploadVoiceNote(blob, duration);
+    };
+    try { rec.stop(); } catch(e) { console.error("[voice] stop error:", e); }
+}
+
+async function uploadVoiceNote(blob, duration) {
+    if (!currentThreadId) return;
+    var ext = blob.type.indexOf("mp4") >= 0 ? "m4a" : (blob.type.indexOf("ogg") >= 0 ? "ogg" : "webm");
+
+    // Optimistic bubble
+    var b = document.getElementById("chatBody");
+    var bubble = document.createElement("div");
+    bubble.className = "bubble out";
+    bubble.innerHTML = '<div class="voice-note"><audio controls preload="metadata" src="' + URL.createObjectURL(blob) + '"></audio><span class="vn-dur">🎤 ' + formatVoiceDuration(duration) + ' · sending…</span></div>';
+    b.appendChild(bubble);
+    b.scrollTop = b.scrollHeight;
+
+    var form = new FormData();
+    form.append("audio_file", blob, "voice." + ext);
+    form.append("audio_duration", String(duration));
+
+    try {
+        var url = API + "/chat/guest/threads/" + currentThreadId + "/messages/" +
+                  "?device_id=" + encodeURIComponent(deviceId) +
+                  "&room_number=" + encodeURIComponent(roomNumber);
+        var res = await fetch(url, { method: "POST", body: form });
+        if (!res.ok) {
+            var err = await res.json().catch(function() { return {}; });
+            bubble.querySelector(".vn-dur").textContent = "❌ " + (err.error || "Upload failed");
+            return;
+        }
+        var msg = await res.json();
+        currentThreadMessages.push(msg);
+        bubble.innerHTML = renderMessageContent(msg) +
+            '<div class="meta">' + escapeGuestHtml(msg.sender_name || '') + ' · ' + formatGuestTime(msg.created_at) + '</div>';
+    } catch (e) {
+        console.error("[voice] upload error:", e);
+        bubble.querySelector(".vn-dur").textContent = "❌ Network error";
+    }
 }
 
 // ============================================================
