@@ -268,12 +268,12 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
 .toast.error{border-left:3px solid #e54545}
 @keyframes slideIn{from{opacity:0;transform:translateX(20px)}to{opacity:1;transform:translateX(0)}}
 
-/* ===== Call hotline button (top of home) ===== */
-.hotline-wrap{display:flex;flex-direction:column;align-items:center;margin-top:18px;margin-bottom:6px}
-.hotline-btn{display:flex;flex-direction:column;align-items:center;gap:6px;background:none;border:none;cursor:pointer;padding:8px}
-.hotline-icon{width:64px;height:64px;border-radius:50%;background:linear-gradient(135deg,#e4af3e,#c98e22);display:flex;align-items:center;justify-content:center;font-size:1.8rem;box-shadow:0 4px 20px rgba(228,175,62,.4);animation:hotlinePulse 2.4s infinite}
-.hotline-label{font-size:.72rem;font-weight:700;color:#e4af3e;letter-spacing:.05em;text-transform:uppercase}
-@keyframes hotlinePulse{0%,100%{box-shadow:0 4px 20px rgba(228,175,62,.4);transform:scale(1)}50%{box-shadow:0 4px 30px rgba(228,175,62,.7);transform:scale(1.05)}}
+/* ===== Inline call icon next to checkout timer ===== */
+.checkout-row{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:10px}
+.checkout-text{display:flex;flex-direction:column;align-items:center;gap:4px}
+.hotline-icon-inline{width:48px;height:48px;border-radius:50%;background:linear-gradient(135deg,#e4af3e,#c98e22);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:1.3rem;box-shadow:0 3px 14px rgba(228,175,62,.45);animation:hotlinePulse 2.4s infinite;flex-shrink:0;padding:0}
+.hotline-icon-inline:active{transform:scale(.94)}
+@keyframes hotlinePulse{0%,100%{box-shadow:0 3px 14px rgba(228,175,62,.45);transform:scale(1)}50%{box-shadow:0 3px 24px rgba(228,175,62,.7);transform:scale(1.06)}}
 
 /* ===== Call choice modal ===== */
 .call-choice-modal{position:fixed;inset:0;background:rgba(0,0,0,.78);backdrop-filter:blur(8px);z-index:2200;display:none;align-items:center;justify-content:center;padding:20px}
@@ -337,15 +337,14 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
             <button class="quick-icon chat" id="quickChat">💬</button>
             <button class="quick-icon call" id="quickMenu">🍽️</button>
         </div>
-        <div class="hotline-wrap">
-            <button class="hotline-btn" id="hotlineBtn" onclick="openCallChoice(null, 'Reception')" aria-label="Call Reception">
-                <span class="hotline-icon">📞</span>
-                <span class="hotline-label">Call Reception</span>
-            </button>
-        </div>
         <div class="checkout-timer">
-            <span class="ct-label">Checkout in</span>
-            <span class="ct-clock" id="checkoutClock">--:--:--</span>
+            <div class="checkout-row">
+                <button class="hotline-icon-inline" id="hotlineBtn" onclick="openCallChoice(null, 'Reception')" aria-label="Call Reception" title="Call Reception">📞</button>
+                <div class="checkout-text">
+                    <span class="ct-label">Checkout in</span>
+                    <span class="ct-clock" id="checkoutClock">--:--:--</span>
+                </div>
+            </div>
         </div>
         <div class="room-info">
             <span class="room-type" id="rType">Room</span>
