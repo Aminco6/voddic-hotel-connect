@@ -64,105 +64,135 @@ const API = "https://connectapi.voddic.com.ng/api/v1";
 const token = localStorage.getItem("access_token");
 const user = JSON.parse(localStorage.getItem("user") || "{}");
 
-if (!token) {
-    window.location.href = "/auth/login.html";
-}
+if (!token) { window.location.href = "/auth/login.html"; }
 
-// Get call data from URL
+// Parse URL params
 const params = new URLSearchParams(window.location.search);
 const callId = params.get("call_id");
+const incomingMode = params.get("incoming") === "1";   // opened from push ring tap
 const roomNumber = params.get("room") || "---";
 const department = params.get("dept") || "Reception";
 const callerName = params.get("caller") || "Guest";
 
 let callStartTime = null;
 let callTimerInterval = null;
-let callStatus = 'ringing'; // ringing, connected, ended
+let callStatus = 'ringing';
+let isAnswering = false;
 
-console.log("📞 Call Interface loaded:", { callId, roomNumber, department, callerName });
+const statusEl = document.getElementById('callStatus');
+const timerEl = document.getElementById('callTimer');
+const actionsEl = document.getElementById('callActions');
+const logEl = document.getElementById('callLog');
 
-document.addEventListener("DOMContentLoaded", function() {
-    document.getElementById("callerRoom").textContent = roomNumber;
-    document.getElementById("callerDept").textContent = department;
-    document.getElementById("callerName").textContent = callerName;
-    
-    // If callId is provided, check status automatically
-    if (callId) {
-        checkCallStatus();
-        // Start polling
-        setInterval(checkCallStatus, 3000);
-    }
-});
+// Initial paint
+document.getElementById("callerRoom").textContent = roomNumber;
+document.getElementById("callerDept").textContent = department;
+document.getElementById("callerName").textContent = callerName;
+
+// Hide answer/decline initially — poll will reveal if still ringing
+if (actionsEl) actionsEl.style.display = 'none';
+
+if (!callId) {
+    statusEl.textContent = '⚠️ No call specified';
+    statusEl.className = 'call-status ended';
+    setTimeout(() => window.location.href = '/staff/dashboard/index.html', 2000);
+} else {
+    checkCallStatus();
+    setInterval(checkCallStatus, 2000);
+}
 
 async function checkCallStatus() {
     if (!callId) return;
-    
     try {
-        const res = await fetch(API + "/calls/status/" + callId + "/", {
-            headers: { "Authorization": "Bearer " + token }
-        });
-        
-        if (res.ok) {
-            const data = await res.json();
-            console.log("Call status:", data);
-            
-            if (data.status === 'connected' && callStatus === 'ringing') {
-                setCallConnected();
-            } else if (data.status === 'ended' || data.status === 'missed' || data.status === 'declined') {
-                setCallEnded(data.status);
-            }
+        const res = await fetch(API + "/calls/status/" + callId + "/");
+        if (!res.ok) return;
+        const data = await res.json();
+
+        if (data.status === 'ringing') {
+            showRingingUI();
+        } else if (data.status === 'connected') {
+            setCallConnected(data);
+        } else if (['ended', 'missed', 'declined'].includes(data.status)) {
+            setCallEnded(data.status);
         }
-    } catch(e) {
-        console.error("Error checking call status:", e);
+    } catch (e) {
+        console.error("poll error:", e);
     }
 }
 
-function setCallConnected() {
+function showRingingUI() {
+    callStatus = 'ringing';
+    statusEl.textContent = '📞 Ringing...';
+    statusEl.className = 'call-status ringing';
+    actionsEl.style.display = 'flex';
+    actionsEl.innerHTML = `
+        <button class="call-btn answer" onclick="answerCall()">✅</button>
+        <button class="call-btn decline" onclick="declineCall()">❌</button>
+    `;
+}
+
+function setCallConnected(data) {
+    if (callStatus === 'connected') return;
     callStatus = 'connected';
-    document.getElementById('callStatus').textContent = '📞 Connected';
-    document.getElementById('callStatus').className = 'call-status connected';
-    document.getElementById('callLog').innerHTML = '<p>✅ Call connected</p>';
-    
-    // Start timer
-    callStartTime = new Date();
+    statusEl.textContent = '📞 Connected';
+    statusEl.className = 'call-status connected';
+    logEl.innerHTML += '<p>✅ Call connected</p>';
+
+    // Start timer — prefer answered_at from backend if available
+    if (data && data.answered_at) {
+        callStartTime = new Date(data.answered_at);
+    } else {
+        callStartTime = new Date();
+    }
     if (callTimerInterval) clearInterval(callTimerInterval);
     callTimerInterval = setInterval(updateTimer, 1000);
-    
-    // Show end button only
-    document.getElementById('callActions').innerHTML = `
-        <button class="call-btn end" onclick="endCall()">📞</button>
+    updateTimer();
+
+    // Buttons: Dial Guest (tel:) + End Call
+    const guestPhone = data && data.caller_phone ? data.caller_phone : null;
+    const dialBtn = guestPhone
+        ? `<a class="call-btn" href="tel:${encodeURIComponent(guestPhone)}" style="background:#3b82f6;color:#fff;text-decoration:none;">📱</a>`
+        : '';
+
+    actionsEl.style.display = 'flex';
+    actionsEl.innerHTML = `
+        ${dialBtn}
+        <button class="call-btn end" onclick="endCall()">❌</button>
     `;
 }
 
 function setCallEnded(status) {
+    if (callStatus === 'ended') return;
     callStatus = 'ended';
-    document.getElementById('callStatus').textContent = '📞 Call ended';
-    document.getElementById('callStatus').className = 'call-status ended';
-    if (callTimerInterval) {
-        clearInterval(callTimerInterval);
-        callTimerInterval = null;
-    }
-    document.getElementById('callActions').innerHTML = `
-        <button class="call-btn end" onclick="goBack()">← Go Back</button>
-    `;
+    const labels = {
+        'ended': '📞 Call ended',
+        'missed': '📵 Missed',
+        'declined': '❌ Declined'
+    };
+    statusEl.textContent = labels[status] || '📞 Call ended';
+    statusEl.className = 'call-status ended';
+
+    if (callTimerInterval) { clearInterval(callTimerInterval); callTimerInterval = null; }
+
+    actionsEl.style.display = 'flex';
+    actionsEl.innerHTML = `<button class="call-btn end" onclick="goBack()">← Back</button>`;
+
+    setTimeout(goBack, 2500);
 }
 
 function updateTimer() {
     if (!callStartTime) return;
-    const elapsed = Math.floor((new Date() - callStartTime) / 1000);
+    const elapsed = Math.floor((Date.now() - callStartTime.getTime()) / 1000);
     const mins = String(Math.floor(elapsed / 60)).padStart(2, '0');
     const secs = String(elapsed % 60).padStart(2, '0');
-    document.getElementById('callTimer').textContent = mins + ':' + secs;
+    timerEl.textContent = mins + ':' + secs;
 }
 
 async function answerCall() {
-    if (!callId) {
-        showToast("No call to answer", "error");
-        return;
-    }
-    
-    showToast("Answering call...", "info");
-    
+    if (!callId || isAnswering) return;
+    isAnswering = true;
+    showToast("Answering...", "info");
+
     try {
         const res = await fetch(API + "/calls/answer/", {
             method: "POST",
@@ -170,108 +200,79 @@ async function answerCall() {
                 "Authorization": "Bearer " + token,
                 "Content-Type": "application/json"
             },
-            body: JSON.stringify({
-                call_id: callId,
-                action: 'answer'
-            })
+            body: JSON.stringify({ call_id: callId, action: 'answer' })
         });
-        
-        if (res.ok) {
+
+        if (res.status === 200) {
             const data = await res.json();
-            console.log("Call answered:", data);
-            setCallConnected();
-            showToast("Call answered!", "success");
-            
+            setCallConnected({ answered_at: new Date().toISOString() });
+            showToast("Answered!", "success");
             // Notify guest
-            await fetch(API + "/calls/notify-guest/", {
+            fetch(API + "/calls/notify-guest/", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    call_id: callId,
-                    status: 'connected'
-                })
-            });
+                body: JSON.stringify({ call_id: callId, status: 'connected' })
+            }).catch(() => {});
+        } else if (res.status === 409) {
+            showToast("Call taken by another staff", "error");
+            setCallEnded('ended');
         } else {
-            const err = await res.json();
-            showToast("Failed to answer: " + (err.error || "Unknown error"), "error");
+            const err = await res.json().catch(() => ({}));
+            showToast("Failed: " + (err.error || "Unknown"), "error");
+            isAnswering = false;
         }
-    } catch(e) {
-        console.error("Error answering call:", e);
-        showToast("Error answering call", "error");
+    } catch (e) {
+        console.error("answer error:", e);
+        showToast("Network error", "error");
+        isAnswering = false;
     }
 }
 
 async function declineCall() {
-    if (!callId) {
-        showToast("No call to decline", "error");
-        return;
-    }
-    
+    if (!callId) return;
     try {
-        const res = await fetch(API + "/calls/answer/", {
+        await fetch(API + "/calls/answer/", {
             method: "POST",
             headers: {
                 "Authorization": "Bearer " + token,
                 "Content-Type": "application/json"
             },
-            body: JSON.stringify({
-                call_id: callId,
-                action: 'decline'
-            })
+            body: JSON.stringify({ call_id: callId, action: 'decline' })
         });
-        
-        if (res.ok) {
-            showToast("Call declined", "info");
-            setCallEnded('declined');
-            
-            await fetch(API + "/calls/notify-guest/", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    call_id: callId,
-                    status: 'declined'
-                })
-            });
-            
-            setTimeout(goBack, 1500);
-        }
-    } catch(e) {
-        console.error("Error declining call:", e);
-        showToast("Error declining call", "error");
+        showToast("Declined", "info");
+        setCallEnded('declined');
+
+        fetch(API + "/calls/notify-guest/", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ call_id: callId, status: 'declined' })
+        }).catch(() => {});
+    } catch (e) {
+        console.error("decline error:", e);
     }
 }
 
 async function endCall() {
     if (!callId) return;
-    
-    const duration = document.getElementById('callTimer').textContent;
-    
+    const duration = timerEl.textContent;
     try {
-        const res = await fetch(API + "/calls/end/", {
+        await fetch(API + "/calls/end/", {
             method: "POST",
             headers: {
                 "Authorization": "Bearer " + token,
                 "Content-Type": "application/json"
             },
-            body: JSON.stringify({
-                call_id: callId,
-                duration: duration
-            })
+            body: JSON.stringify({ call_id: callId, duration: duration })
         });
-        
-        if (res.ok) {
-            showToast("Call ended", "info");
-            setCallEnded('ended');
-            setTimeout(goBack, 1500);
-        }
-    } catch(e) {
-        console.error("Error ending call:", e);
-        showToast("Error ending call", "error");
+        showToast("Call ended", "info");
+        setCallEnded('ended');
+    } catch (e) {
+        console.error("end error:", e);
     }
 }
 
 function goBack() {
-    window.location.href = '/staff/dashboard/call.html';
+    window.location.href = '/staff/dashboard/index.html';
 }
 
 function showToast(msg, type) {
@@ -284,12 +285,11 @@ function showToast(msg, type) {
     setTimeout(() => toast.remove(), 3500);
 }
 
-// Listen for messages from service worker
+// Listen for SW messages
 if ('serviceWorker' in navigator) {
     navigator.serviceWorker.addEventListener('message', function(event) {
-        console.log("📨 Message in call interface:", event.data);
         if (event.data && event.data.type === 'call_answered') {
-            setCallConnected();
+            setCallConnected({});
         }
     });
 }
