@@ -944,3 +944,237 @@ async function enableStaffPush() {
     }
 }
 
+
+// ================= CALL RING POLLER (Design C) =================
+// Global incoming-call ring UI. Runs on every staff page that loads staff.js.
+(function initCallRingPoller() {
+    if (window.__callRingInit) return;
+    window.__callRingInit = true;
+
+    const POLL_MS = 3000;
+    const RING_TIMEOUT_S = 90;
+
+    let currentCall = null;         // {call_id, caller_name, caller_room, department}
+    let modal = null;               // DOM reference
+    let pollTimer = null;
+    let ringStart = null;
+    let countdownTimer = null;
+    let answering = false;
+
+    // ---- API helper (uses global fetchWithAuth) ----
+    async function ringFetch(url, opts) {
+        if (typeof fetchWithAuth !== 'function') {
+            console.warn('[call-ring] fetchWithAuth not available');
+            return null;
+        }
+        try { return await fetchWithAuth(url, opts); }
+        catch (e) { console.warn('[call-ring] fetch error:', e); return null; }
+    }
+
+    // ---- Build modal DOM once ----
+    function buildModal() {
+        if (modal) return modal;
+        const div = document.createElement('div');
+        div.id = 'callRingModal';
+        div.style.cssText = `
+            position:fixed;inset:0;background:rgba(6,6,20,.92);backdrop-filter:blur(20px);
+            z-index:99999;display:none;flex-direction:column;align-items:center;justify-content:center;
+            font-family:'Plus Jakarta Sans',sans-serif;color:#eaeaf0;padding:24px;text-align:center;
+        `;
+        div.innerHTML = `
+            <div style="font-size:2.8rem;margin-bottom:8px;animation:pulse 1s infinite;">📞</div>
+            <div style="font-size:.75rem;letter-spacing:.15em;text-transform:uppercase;color:#8a8aa8;margin-bottom:6px;">Incoming Call</div>
+            <div id="ringCallerRoom" style="font-size:2rem;font-weight:800;color:#e4af3e;margin-bottom:4px;">Room 101</div>
+            <div id="ringCallerName" style="font-size:.9rem;color:#c0c0d8;margin-bottom:2px;">Guest</div>
+            <div id="ringDept" style="font-size:.75rem;color:#8a8aa8;margin-bottom:20px;">Reception</div>
+
+            <div style="width:60%;max-width:280px;height:4px;background:rgba(255,255,255,.1);border-radius:2px;overflow:hidden;margin-bottom:24px;">
+                <div id="ringProgress" style="height:100%;background:#e4af3e;width:100%;transition:width .5s linear;"></div>
+            </div>
+
+            <div style="display:flex;gap:32px;">
+                <button id="ringDeclineBtn" style="
+                    width:72px;height:72px;border-radius:50%;background:#444;border:none;color:#fff;
+                    font-size:1.8rem;cursor:pointer;display:flex;align-items:center;justify-content:center;
+                ">❌</button>
+                <button id="ringAnswerBtn" style="
+                    width:72px;height:72px;border-radius:50%;background:#2fa06a;border:none;color:#fff;
+                    font-size:1.8rem;cursor:pointer;display:flex;align-items:center;justify-content:center;
+                    box-shadow:0 0 24px rgba(47,160,106,.5);animation:pulse 1.2s infinite;
+                ">✅</button>
+            </div>
+
+            <div style="margin-top:28px;font-size:.7rem;color:#55556e;">Tap ✅ to answer · Tap ❌ to dismiss</div>
+
+            <style>
+                @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.8;transform:scale(1.05)} }
+            </style>
+        `;
+        document.body.appendChild(div);
+
+        div.querySelector('#ringAnswerBtn').addEventListener('click', onAnswer);
+        div.querySelector('#ringDeclineBtn').addEventListener('click', onDecline);
+
+        modal = div;
+        return div;
+    }
+
+    // ---- Show modal for a ringing call ----
+    function showRing(call) {
+        buildModal();
+        const m = modal;
+        m.querySelector('#ringCallerRoom').textContent = call.caller_room ? 'Room ' + call.caller_room : 'Guest';
+        m.querySelector('#ringCallerName').textContent = call.caller_name || 'Guest';
+        m.querySelector('#ringDept').textContent = (call.department || 'Reception') + ' is calling';
+        m.style.display = 'flex';
+        m.querySelector('#ringAnswerBtn').disabled = false;
+        m.querySelector('#ringDeclineBtn').disabled = false;
+        m.querySelector('#ringAnswerBtn').style.opacity = '1';
+        m.querySelector('#ringDeclineBtn').style.opacity = '1';
+
+        ringStart = Date.now();
+        startCountdown();
+    }
+
+    function hideRing() {
+        if (modal) modal.style.display = 'none';
+        ringStart = null;
+        if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
+        currentCall = null;
+        answering = false;
+    }
+
+    function startCountdown() {
+        if (countdownTimer) clearInterval(countdownTimer);
+        const bar = modal.querySelector('#ringProgress');
+        countdownTimer = setInterval(() => {
+            if (!ringStart) { clearInterval(countdownTimer); return; }
+            const elapsed = (Date.now() - ringStart) / 1000;
+            const remaining = Math.max(0, RING_TIMEOUT_S - elapsed);
+            bar.style.width = (remaining / RING_TIMEOUT_S * 100) + '%';
+            if (remaining <= 0) {
+                clearInterval(countdownTimer);
+                countdownTimer = null;
+                hideRing();
+                showCallToast('📵 Call missed — no one answered', 'error');
+            }
+        }, 500);
+    }
+
+    // ---- Button handlers ----
+    async function onAnswer() {
+        if (!currentCall || answering) return;
+        answering = true;
+        const btn = modal.querySelector('#ringAnswerBtn');
+        const dbtn = modal.querySelector('#ringDeclineBtn');
+        btn.disabled = true;
+        dbtn.disabled = true;
+        btn.textContent = '…';
+
+        const res = await ringFetch(API + '/calls/answer/', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ call_id: currentCall.call_id, action: 'answer' })
+        });
+
+        if (!res) { answering = false; btn.disabled = false; dbtn.disabled = false; btn.textContent = '✅'; return; }
+
+        if (res.status === 200) {
+            // Success — go to interface
+            const callId = currentCall.call_id;
+            hideRing();
+            window.location.href = '/staff/dashboard/call-interface.html?call_id=' + encodeURIComponent(callId)
+                + '&room=' + encodeURIComponent(currentCall.caller_room || '')
+                + '&dept=' + encodeURIComponent(currentCall.department || '')
+                + '&caller=' + encodeURIComponent(currentCall.caller_name || 'Guest');
+            return;
+        }
+
+        // 409 or other error — someone else answered
+        let msg = 'Call no longer available';
+        try { const j = await res.json(); msg = j.error || msg; } catch(e) {}
+        hideRing();
+        showCallToast('📵 ' + msg, 'error');
+    }
+
+    async function onDecline() {
+        if (!currentCall) return;
+        const callId = currentCall.call_id;
+        hideRing();
+        await ringFetch(API + '/calls/answer/', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ call_id: callId, action: 'decline' })
+        }).catch(() => {});
+    }
+
+    // ---- Toast ----
+    function showCallToast(msg, kind) {
+        const c = document.getElementById('callRingToastContainer');
+        let container = c;
+        if (!container) {
+            container = document.createElement('div');
+            container.id = 'callRingToastContainer';
+            container.style.cssText = 'position:fixed;top:16px;right:16px;z-index:100000;display:flex;flex-direction:column;gap:6px;';
+            document.body.appendChild(container);
+        }
+        const t = document.createElement('div');
+        const color = kind === 'error' ? '#e54545' : kind === 'success' ? '#34d399' : '#60a5fa';
+        t.style.cssText = `padding:10px 16px;border-radius:6px;font-size:.78rem;font-weight:600;color:#f0f0f8;background:#1e1e38;border-left:3px solid ${color};max-width:280px;`;
+        t.textContent = msg;
+        container.appendChild(t);
+        setTimeout(() => { t.remove(); }, 5000);
+    }
+
+    // ---- Poller ----
+    async function poll() {
+        const res = await ringFetch(API + '/calls/status/');
+        if (!res || res.status !== 200) { pollTimer = setTimeout(poll, POLL_MS); return; }
+        let data = null;
+        try { data = await res.json(); } catch(e) { pollTimer = setTimeout(poll, POLL_MS); return; }
+
+        const status = data.status || 'idle';
+        const call = data.call;
+
+        if (status === 'ringing' && call) {
+            // New ring if ID differs from current
+            if (!currentCall || currentCall.call_id !== call.id) {
+                currentCall = {
+                    call_id: call.id,
+                    caller_name: call.caller_name,
+                    caller_room: call.caller_room,
+                    department: call.department
+                };
+                showRing(currentCall);
+            }
+        } else if (status === 'connected' && call) {
+            // If we were ringing and it's now connected (someone else answered)
+            if (currentCall && currentCall.call_id === call.id && !answering) {
+                hideRing();
+                showCallToast('☎️ Call taken by another staff', 'info');
+            }
+        } else if (status === 'idle' || status === 'missed' || status === 'ended') {
+            if (currentCall) {
+                hideRing();
+                if (status === 'missed') showCallToast('📵 Call missed — no one answered', 'error');
+            }
+        }
+
+        pollTimer = setTimeout(poll, POLL_MS);
+    }
+
+    // Kick off
+    if (typeof API === 'undefined') {
+        console.warn('[call-ring] API not defined — retrying in 1s');
+        setTimeout(() => { if (typeof API !== 'undefined') poll(); }, 1000);
+    } else {
+        poll();
+    }
+
+    // Cleanup on navigation
+    window.addEventListener('beforeunload', () => {
+        if (pollTimer) clearTimeout(pollTimer);
+        if (countdownTimer) clearInterval(countdownTimer);
+    });
+})();
+// =============== END CALL RING POLLER ===============
