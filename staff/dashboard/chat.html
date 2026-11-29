@@ -107,6 +107,9 @@ a{text-decoration:none;color:inherit}button{border:none;background:none;cursor:p
   .main:not(.show-thread) .convo-pane{display:none}
   .convo-back{display:flex}
 }
+.voice-note{display:flex;flex-direction:column;gap:4px;margin:2px 0}
+.voice-note audio{width:100%;max-width:260px;height:36px;border-radius:18px;outline:none}
+.voice-note .vn-dur{font-size:.7rem;opacity:.65;font-weight:600}
 </style>
 </head>
 <body>
@@ -433,7 +436,7 @@ function renderMessages() {
     }
     box.innerHTML = activeThreadMessages.map(function (m) {
         return '<div class="msg ' + (m.sender_type || 'guest') + '">' +
-            escapeHtml(m.content || '') +
+            renderMessageContent(m) +
             '<div class="msg-meta">' + escapeHtml(m.sender_name || '') + ' · ' + formatTime(m.created_at) + '</div>' +
         '</div>';
     }).join('');
@@ -449,7 +452,7 @@ function appendMessage(m) {
     var box = document.getElementById("convoMessages");
     var div = document.createElement("div");
     div.className = "msg " + (m.sender_type || 'guest');
-    div.innerHTML = escapeHtml(m.content || '') +
+    div.innerHTML = renderMessageContent(m) +
         '<div class="msg-meta">' + escapeHtml(m.sender_name || '') + ' · ' + formatTime(m.created_at) + '</div>';
     box.appendChild(div);
     box.scrollTop = box.scrollHeight;
@@ -603,6 +606,30 @@ function beep() {
 // ============================================================
 // Helpers
 // ============================================================
+function formatVoiceDuration(secs) {
+    secs = Math.max(0, Math.round(secs || 0));
+    var m = Math.floor(secs / 60);
+    var s = secs % 60;
+    return m + ':' + (s < 10 ? '0' : '') + s;
+}
+
+function renderMessageContent(m) {
+    var parts = [];
+    if (m.audio_url) {
+        var dur = formatVoiceDuration(m.audio_duration || 0);
+        parts.push(
+            '<div class="voice-note">' +
+                '<audio controls preload="metadata" src="' + escapeHtml(m.audio_url) + '"></audio>' +
+                '<span class="vn-dur">🎤 ' + dur + '</span>' +
+            '</div>'
+        );
+    }
+    if (m.content && m.content.trim()) {
+        parts.push(escapeHtml(m.content));
+    }
+    return parts.join('');
+}
+
 function escapeHtml(s) {
     return String(s == null ? '' : s)
         .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
