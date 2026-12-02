@@ -1880,6 +1880,75 @@ function initEmergencyButton() {
 // Initialize Everything
 // ============================================================
 
+// ============================================================
+// Trial / subscription status check
+// ============================================================
+async function checkTrialStatus() {
+    if (!hotelSlug) {
+        console.warn('[trial] no hotelSlug — skipping status check');
+        return;
+    }
+    try {
+        var statusUrl = API + '/hotels/' + encodeURIComponent(hotelSlug) + '/status/';
+        var res = await fetch(statusUrl);
+        if (!res.ok) {
+            console.warn('[trial] status endpoint HTTP', res.status, '— allowing');
+            return;
+        }
+        var data = await res.json();
+        console.log('[trial] status:', data);
+        if (data.trial_active === false) {
+            showTrialExpiredOverlay(data.message);
+        }
+    } catch (e) {
+        console.warn('[trial] status check failed (non-fatal):', e);
+    }
+}
+
+function showTrialExpiredOverlay(message) {
+    var overlay = document.getElementById('expiredOverlay');
+    if (!overlay) {
+        console.warn('[trial] no #expiredOverlay element — skipping UI');
+        return;
+    }
+
+    // Customize title + body + button for the subscription-expired message
+    var titleEl = overlay.querySelector('.expired-title');
+    var subEl = overlay.querySelector('.expired-sub');
+    var btnEl = overlay.querySelector('.expired-btn');
+    if (titleEl) titleEl.textContent = 'Subscription Ended';
+    if (subEl) subEl.textContent = message || "This hotel's subscription has ended. Please contact the front desk.";
+    if (btnEl) {
+        btnEl.textContent = 'Contact Reception';
+        // Re-wire button — the original was for session-expired reload
+        btnEl.onclick = function() { window.location.href = 'tel:' + (hotelPhone || '').replace(/\s/g, ''); };
+    }
+
+    overlay.style.display = 'flex';
+
+    // Hide guest-facing quick icons (chat, menu, call)
+    var quickIcons = document.querySelector('.quick-icons');
+    if (quickIcons) quickIcons.style.display = 'none';
+
+    // Also hide the inline call icon next to checkout timer
+    var hotlineBtn = document.getElementById('hotlineBtn');
+    if (hotlineBtn) hotlineBtn.style.display = 'none';
+
+    // Mark session expired so all handlers short-circuit
+    // NOTE: emergency button must still work — do NOT remove initEmergencyButton's handler
+    sessionExpired = true;
+
+    // Clear the checkout timer to avoid confusion
+    var clockEl = document.getElementById('checkoutClock');
+    if (clockEl) {
+        clockEl.textContent = '—';
+    }
+    if (typeof timerInterval !== 'undefined' && timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+    }
+}
+
 document.addEventListener("DOMContentLoaded", async function() {
     const isBound = await checkDeviceBound();
     if (!isBound) {
@@ -1891,6 +1960,10 @@ document.addEventListener("DOMContentLoaded", async function() {
     loadDepartments();
     initChat();
     initEmergencyButton();
+
+    // Trial/subscription check — shows overlay if hotel trial expired
+    // Fire-and-forget: if status endpoint is slow/down, page still works
+    checkTrialStatus();
     
     // Real-time chat: connect WebSocket after DOM ready
     setTimeout(connectGuestChatWS, 500);
