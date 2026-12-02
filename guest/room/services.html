@@ -533,6 +533,7 @@ var hotelPhone = "";
 var checkoutTarget = null;
 var timerInterval = null;
 var sessionExpired = false;
+var trialExpired = false;
 var isExpiredOverlayShown = false;
 var isSubscribed = false;
 var subscription = null;
@@ -1774,7 +1775,10 @@ function initEmergencyButton() {
     function ringEl() { return reqBtn.querySelector('.ring circle'); }
     
     function frame() {
-        if (sessionExpired) {
+        // NOTE: do NOT block emergencies when only trial is expired.
+        // sessionExpired is set by BOTH session-expiry AND trial-expiry paths.
+        // Emergency should still work in trial-expired case (safety requirement).
+        if (sessionExpired && !trialExpired) {
             if (raf) cancelAnimationFrame(raf);
             return;
         }
@@ -1802,7 +1806,9 @@ function initEmergencyButton() {
     }
     
     function fireEmergency() {
-        if (sessionExpired) { showExpiredOverlay(); return; }
+        // Emergency always fires even when trial expired (safety-critical).
+        // Only blocked when session genuinely expired (checkout passed, device unbound).
+        if (sessionExpired && !trialExpired) { showExpiredOverlay(); return; }
         reqBtn.classList.remove('danger');
         reqStatus.classList.remove('show');
         if (ringEl()) ringEl().style.strokeDashoffset = '534';
@@ -1934,8 +1940,10 @@ function showTrialExpiredOverlay(message) {
     var hotlineBtn = document.getElementById('hotlineBtn');
     if (hotlineBtn) hotlineBtn.style.display = 'none';
 
-    // Mark session expired so all handlers short-circuit
-    // NOTE: emergency button must still work — do NOT remove initEmergencyButton's handler
+    // Mark TRIAL expired — blocks chat/menu/call but NOT emergency.
+    // Emergency button checks `sessionExpired && !trialExpired` so it still fires.
+    trialExpired = true;
+    // Also set sessionExpired so chat/menu/call handlers short-circuit
     sessionExpired = true;
 
     // Clear the checkout timer to avoid confusion
