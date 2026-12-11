@@ -40,12 +40,12 @@ button{border:none;background:none;cursor:pointer;font-family:inherit;color:inhe
 .form-input{width:100%;padding:12px 14px;background:#0c0c18;border:1px solid rgba(255,255,255,.08);border-radius:10px;color:#eaeaf0;font-size:.92rem;font-family:inherit;outline:none;transition:border-color .2s}
 .form-input:focus{border-color:rgba(228,175,62,.5)}
 .form-input.error{border-color:#e54545}
+.form-input[readonly]{opacity:0.7;cursor:not-allowed;background:rgba(255,255,255,.03)}
 .form-error{display:none;font-size:.72rem;color:#f87171;margin-top:4px}
 .form-error.show{display:block}
 .form-row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 @media(max-width:500px){.form-row{grid-template-columns:1fr}}
 
-/* File upload */
 .file-drop{border:2px dashed rgba(255,255,255,.12);border-radius:12px;padding:24px 16px;text-align:center;cursor:pointer;transition:all .2s;background:rgba(255,255,255,.02)}
 .file-drop:hover{border-color:rgba(228,175,62,.4);background:rgba(228,175,62,.04)}
 .file-drop.has-file{border-style:solid;border-color:rgba(52,211,153,.4);background:rgba(52,211,153,.05)}
@@ -55,7 +55,6 @@ button{border:none;background:none;cursor:pointer;font-family:inherit;color:inhe
 .file-drop input{display:none}
 .file-preview{max-width:100%;max-height:200px;border-radius:8px;margin-top:12px}
 
-/* Camera capture */
 .camera-stage{position:relative;width:100%;max-width:340px;aspect-ratio:1;margin:0 auto;border-radius:16px;overflow:hidden;background:#000;border:2px solid rgba(255,255,255,.1)}
 .camera-stage video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
 .camera-oval{position:absolute;inset:15% 20%;border:3px dashed rgba(228,175,62,.7);border-radius:50%;pointer-events:none;box-shadow:0 0 0 9999px rgba(0,0,0,.35)}
@@ -67,24 +66,26 @@ button{border:none;background:none;cursor:pointer;font-family:inherit;color:inhe
 
 .btn{padding:12px 22px;border-radius:10px;font-size:.85rem;font-weight:700;transition:.15s;display:inline-flex;align-items:center;gap:8px;justify-content:center;cursor:pointer}
 .btn-gold{background:linear-gradient(135deg,#e4af3e,#c98e22);color:#0c0c18}
-.btn-gold:hover{transform:translateY(-1px)}
+.btn-gold:hover:not(:disabled){transform:translateY(-1px)}
 .btn-gold:disabled{opacity:.5;cursor:not-allowed}
 .btn-outline{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);color:#c0c0d8}
 .btn-outline:hover{background:rgba(255,255,255,.1)}
-.btn-danger{background:rgba(229,69,69,.15);color:#f87171;border:1px solid rgba(229,69,69,.3)}
 .btn-sm{padding:8px 14px;font-size:.78rem}
 .btn-block{display:flex;width:100%;padding:16px;font-size:.95rem}
+
+.camera-error-box{background:rgba(229,69,69,.1);border:1px solid rgba(229,69,69,.3);color:#fca5a5;padding:16px;border-radius:10px;font-size:.85rem;line-height:1.5;margin-top:12px;display:none}
+.camera-error-box.show{display:block}
+.camera-error-box strong{display:block;margin-bottom:6px;color:#f87171}
 
 .consent{display:flex;align-items:flex-start;gap:10px;padding:14px;background:rgba(228,175,62,.06);border:1px solid rgba(228,175,62,.2);border-radius:10px;margin-bottom:16px;font-size:.82rem;color:#c0c0d8;line-height:1.5}
 .consent input{margin-top:3px;width:18px;height:18px;accent-color:#e4af3e;flex-shrink:0}
 
-/* Modals */
 .modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);backdrop-filter:blur(8px);z-index:9999;align-items:center;justify-content:center;padding:20px}
 .modal-overlay.active{display:flex}
-.modal{background:#1a1a34;border-radius:16px;border:1px solid rgba(255,255,255,.1);max-width:420px;width:100%;padding:24px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.modal{background:#1a1a34;border-radius:16px;border:1px solid rgba(255,255,255,.1);max-width:440px;width:100%;padding:24px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.6)}
 .modal-icon{font-size:3rem;margin-bottom:12px}
 .modal-title{font-size:1.2rem;font-weight:800;color:#f5f5fa;margin-bottom:8px}
-.modal-body{font-size:.88rem;color:#c0c0d8;line-height:1.6;margin-bottom:20px}
+.modal-body{font-size:.88rem;color:#c0c0d8;line-height:1.6;margin-bottom:20px;word-break:break-word;text-align:left}
 
 .toast-container{position:fixed;top:16px;right:16px;z-index:99999;display:flex;flex-direction:column;gap:8px}
 .toast{padding:12px 18px;border-radius:8px;font-size:.82rem;font-weight:600;color:#f0f0f8;background:#1e1e38;border:1px solid rgba(255,255,255,.08);box-shadow:0 8px 24px rgba(0,0,0,.4);animation:slideIn .3s ease;max-width:320px}
@@ -104,7 +105,6 @@ button{border:none;background:none;cursor:pointer;font-family:inherit;color:inhe
 
 <div class="container">
 
-  <!-- Hotel summary -->
   <div class="hotel-summary" id="hotelSummary">
     <div class="hotel-summary-img" id="hotelImage">🏨</div>
     <div class="hotel-summary-info">
@@ -117,11 +117,10 @@ button{border:none;background:none;cursor:pointer;font-family:inherit;color:inhe
 
   <form id="claimForm" novalidate>
 
-    <!-- Step 1: Your info -->
     <div class="form-card">
       <div class="form-step-num">Step 1 of 3</div>
       <div class="form-step-title">Your information</div>
-      <div class="form-step-hint">Tell us about you and your role at the hotel.</div>
+      <div class="form-step-hint">Enter your details exactly as they appear on your NIN.</div>
 
       <div class="form-group">
         <label class="form-label">Full name (as on NIN)</label>
@@ -149,17 +148,17 @@ button{border:none;background:none;cursor:pointer;font-family:inherit;color:inhe
       </div>
 
       <div class="form-group">
-        <label class="form-label">Email address</label>
-        <input type="email" class="form-input" id="claimantEmail" required>
-        <div class="form-error" id="errEmail">Please enter a valid email</div>
+        <label class="form-label">Email (your logged-in email)</label>
+        <input type="email" class="form-input" id="claimantEmail" readonly required>
+        <div class="form-error" id="errEmail">This must match your logged-in email</div>
+        <div style="font-size:.72rem;color:#6a6a88;margin-top:4px">Auto-filled from your account. To use a different email, log out and register with it first.</div>
       </div>
     </div>
 
-    <!-- Step 2: NIN -->
     <div class="form-card">
       <div class="form-step-num">Step 2 of 3</div>
       <div class="form-step-title">NIN verification</div>
-      <div class="form-step-hint">Enter your National Identification Number and upload a clear photo/scan of your NIN slip or NIMC card.</div>
+      <div class="form-step-hint">Enter your National Identification Number and upload a clear photo of your NIN slip.</div>
 
       <div class="form-group">
         <label class="form-label">NIN Number (11 digits)</label>
@@ -180,25 +179,23 @@ button{border:none;background:none;cursor:pointer;font-family:inherit;color:inhe
       </div>
     </div>
 
-    <!-- Step 3: Live face capture -->
     <div class="form-card">
       <div class="form-step-num">Step 3 of 3</div>
       <div class="form-step-title">Live face verification</div>
-      <div class="form-step-hint">Take a live photo of your face so our team can confirm you match your NIN.</div>
+      <div class="form-step-hint">Take a live photo of your face. Uploads from gallery are not accepted.</div>
 
-      <!-- Initial -->
       <div id="faceInitial">
         <div style="text-align:center;padding:20px 0">
           <div style="font-size:3rem;margin-bottom:10px">📸</div>
-          <p style="color:#8a8aa8;font-size:.85rem;margin-bottom:16px">You will be asked for camera access</p>
+          <p style="color:#8a8aa8;font-size:.85rem;margin-bottom:16px">We'll use your device camera. This cannot be a photo from your gallery.</p>
           <button type="button" class="btn btn-gold" onclick="startCamera()">📷 Start Face Capture</button>
-          <div style="margin-top:12px">
-            <button type="button" class="btn btn-outline btn-sm" onclick="showFallbackUpload()">Camera unavailable? Upload selfie</button>
-          </div>
+        </div>
+        <div class="camera-error-box" id="cameraError">
+          <strong>⚠️ Camera unavailable</strong>
+          <span id="cameraErrorText">—</span>
         </div>
       </div>
 
-      <!-- Live camera -->
       <div id="faceCamera" style="display:none">
         <div class="camera-stage">
           <video id="cameraFeed" autoplay playsinline muted></video>
@@ -211,7 +208,6 @@ button{border:none;background:none;cursor:pointer;font-family:inherit;color:inhe
         </div>
       </div>
 
-      <!-- Preview -->
       <div id="facePreview" style="display:none">
         <div class="capture-preview">
           <img id="capturedImg" alt="Captured">
@@ -223,7 +219,6 @@ button{border:none;background:none;cursor:pointer;font-family:inherit;color:inhe
         </div>
       </div>
 
-      <!-- Confirmed -->
       <div id="faceConfirmed" style="display:none">
         <div class="capture-preview">
           <img id="confirmedImg" alt="Confirmed">
@@ -234,26 +229,14 @@ button{border:none;background:none;cursor:pointer;font-family:inherit;color:inhe
         </div>
       </div>
 
-      <!-- Fallback upload -->
-      <div id="faceFallback" style="display:none">
-        <label class="file-drop">
-          <div class="file-drop-icon">📤</div>
-          <div class="file-drop-text">Upload a selfie instead</div>
-          <div class="file-drop-hint">⚠️ Manual uploads get extra scrutiny in review</div>
-          <input type="file" id="selfieFallbackInput" accept="image/*" capture="user">
-        </label>
-      </div>
-
-      <input type="hidden" id="selfieFile" name="selfie_photo">
       <input type="hidden" id="selfieCaptureMethod" value="camera">
-      <div class="form-error" id="errSelfie">Please capture or upload your face photo</div>
+      <div class="form-error" id="errSelfie">Please capture your face photo</div>
     </div>
 
-    <!-- Consent + submit -->
     <div class="form-card">
       <label class="consent">
         <input type="checkbox" id="consentCheck" required>
-        <span>I confirm I am authorized to claim this hotel. I understand the NIN and photo will only be used for verification and will be deleted after approval or rejection.</span>
+        <span>I confirm I am authorized to claim this hotel. I understand the NIN and photo will only be used for verification and will be deleted after review.</span>
       </label>
       <div class="form-error" id="errConsent">Please accept the confirmation</div>
 
@@ -266,24 +249,22 @@ button{border:none;background:none;cursor:pointer;font-family:inherit;color:inhe
 
 </div>
 
-<!-- Success modal -->
 <div class="modal-overlay" id="successModal">
   <div class="modal">
     <div class="modal-icon">✅</div>
     <div class="modal-title">Claim submitted!</div>
     <div class="modal-body">
       We received your request. Our team will review within <strong>24–48 hours</strong>.<br><br>
-      You'll receive an email at <strong id="successEmail">your email</strong> with the outcome.
+      Log back in with your existing password to access the dashboard once approved.
     </div>
     <button class="btn btn-gold btn-block" onclick="window.location.href='/hotel-owner/'">Go to dashboard</button>
   </div>
 </div>
 
-<!-- Error modal -->
 <div class="modal-overlay" id="errorModal">
   <div class="modal">
     <div class="modal-icon">⚠️</div>
-    <div class="modal-title">Could not submit</div>
+    <div class="modal-title" id="errorTitle">Could not submit</div>
     <div class="modal-body" id="errorBody">—</div>
     <button class="btn btn-outline btn-block" onclick="document.getElementById('errorModal').classList.remove('active')">OK</button>
   </div>
@@ -292,9 +273,6 @@ button{border:none;background:none;cursor:pointer;font-family:inherit;color:inhe
 <div class="toast-container" id="toastContainer"></div>
 
 <script>
-// ============================================================
-// Config
-// ============================================================
 const API = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
   ? (window.location.protocol + '//' + window.location.hostname + ':8000/api/v1')
   : 'https://connectapi.voddic.com.ng/api/v1';
@@ -305,20 +283,14 @@ const params = new URLSearchParams(window.location.search);
 const hotelSlug = params.get('slug') || '';
 
 if (!token) {
-  // Must be logged in to claim
   window.location.href = '/auth/login.html?next=' + encodeURIComponent(window.location.pathname + window.location.search);
 }
 
-// ============================================================
-// State
-// ============================================================
 let cameraStream = null;
 let capturedBlob = null;
 let hotelData = null;
 
-// ============================================================
-// Load hotel
-// ============================================================
+// ---- Load hotel ----
 async function loadHotel() {
   if (!hotelSlug) {
     document.getElementById('hotelName').textContent = 'Hotel not specified';
@@ -341,18 +313,10 @@ async function loadHotel() {
         (hotelData.google_review_count ? ' (' + Number(hotelData.google_review_count).toLocaleString() + ' reviews)' : '');
       r.style.display = 'inline-block';
     }
-
     if (hotelData.logo_url || hotelData.image_url) {
       const img = document.getElementById('hotelImage');
-      const url = hotelData.logo_url || hotelData.image_url;
-      img.style.backgroundImage = "url('" + url + "')";
+      img.style.backgroundImage = "url('" + (hotelData.logo_url || hotelData.image_url) + "')";
       img.textContent = '';
-    }
-
-    // Prefill user info
-    document.getElementById('claimantEmail').value = user.email || '';
-    if (user.full_name) {
-      document.getElementById('claimantName').value = user.full_name;
     }
   } catch (e) {
     console.error('loadHotel', e);
@@ -360,58 +324,78 @@ async function loadHotel() {
   }
 }
 
-// ============================================================
-// File upload preview (NIN)
-// ============================================================
-document.getElementById('ninSlipInput')?.addEventListener('change', function(e) {
+// ---- Prefill email (readonly) ----
+document.getElementById('claimantEmail').value = user.email || '';
+if (user.full_name) document.getElementById('claimantName').value = user.full_name;
+
+// ---- NIN upload ----
+document.getElementById('ninSlipInput').addEventListener('change', function(e) {
   const f = e.target.files[0];
   if (!f) return;
-  const drop = document.getElementById('ninSlipDrop');
-  drop.classList.add('has-file');
+  document.getElementById('ninSlipDrop').classList.add('has-file');
   document.getElementById('ninSlipText').textContent = f.name;
-
   if (f.type.startsWith('image/')) {
-    const reader = new FileReader();
-    reader.onload = (e2) => {
+    const r = new FileReader();
+    r.onload = (e2) => {
       const p = document.getElementById('ninSlipPreview');
       p.src = e2.target.result;
       p.style.display = 'block';
     };
-    reader.readAsDataURL(f);
+    r.readAsDataURL(f);
   }
 });
 
-// ============================================================
-// Camera
-// ============================================================
+// ---- Camera ----
 async function startCamera() {
   document.getElementById('faceInitial').style.display = 'none';
-  document.getElementById('faceFallback').style.display = 'none';
   document.getElementById('faceCamera').style.display = 'block';
+  document.getElementById('cameraError').classList.remove('show');
 
   try {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      throw new Error('This browser does not support camera capture.');
+    }
     cameraStream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: 'user', width: { ideal: 720 }, height: { ideal: 720 } },
       audio: false,
     });
     document.getElementById('cameraFeed').srcObject = cameraStream;
-    document.getElementById('selfieCaptureMethod').value = 'camera';
   } catch (err) {
     console.error('camera', err);
-    alert('Camera access failed: ' + err.message + '\nFalling back to upload.');
-    cancelCamera();
-    showFallbackUpload();
+    showCameraError(err);
   }
+}
+
+function showCameraError(err) {
+  stopCamera();
+  document.getElementById('faceCamera').style.display = 'none';
+  document.getElementById('faceInitial').style.display = 'block';
+  const box = document.getElementById('cameraError');
+  const txt = document.getElementById('cameraErrorText');
+  let msg = 'Could not access camera.';
+  if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
+    msg = 'Camera permission was denied. Please allow camera access in your browser settings and try again. Reload the page to retry.';
+  } else if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {
+    msg = 'No camera detected on this device. Please use a phone or a laptop with a webcam to submit your claim.';
+  } else if (err.name === 'NotReadableError') {
+    msg = 'Camera is in use by another app. Close other apps using the camera and try again.';
+  } else if (err.message) {
+    msg = err.message;
+  }
+  txt.textContent = msg;
+  box.classList.add('show');
 }
 
 function capturePhoto() {
   const video = document.getElementById('cameraFeed');
+  if (!video.videoWidth) {
+    alert('Camera not ready. Please wait a second and try again.');
+    return;
+  }
   const canvas = document.createElement('canvas');
   canvas.width = video.videoWidth;
   canvas.height = video.videoHeight;
-  const ctx = canvas.getContext('2d');
-  ctx.drawImage(video, 0, 0);
-
+  canvas.getContext('2d').drawImage(video, 0, 0);
   canvas.toBlob(function(blob) {
     capturedBlob = blob;
     document.getElementById('capturedImg').src = URL.createObjectURL(blob);
@@ -426,7 +410,6 @@ function confirmPhoto() {
   document.getElementById('confirmedImg').src = document.getElementById('capturedImg').src;
   document.getElementById('facePreview').style.display = 'none';
   document.getElementById('faceConfirmed').style.display = 'block';
-  document.getElementById('selfieCaptureMethod').value = 'camera';
 }
 
 function retakePhoto() {
@@ -435,7 +418,7 @@ function retakePhoto() {
   document.getElementById('facePreview').style.display = 'none';
   document.getElementById('faceCamera').style.display = 'none';
   document.getElementById('faceInitial').style.display = 'block';
-  document.getElementById('selfieFile').value = '';
+  startCamera();
 }
 
 function cancelCamera() {
@@ -451,30 +434,10 @@ function stopCamera() {
   }
 }
 
-function showFallbackUpload() {
-  document.getElementById('faceInitial').style.display = 'none';
-  document.getElementById('faceCamera').style.display = 'none';
-  document.getElementById('faceFallback').style.display = 'block';
-  document.getElementById('selfieCaptureMethod').value = 'upload_fallback';
-}
-
-document.getElementById('selfieFallbackInput')?.addEventListener('change', function(e) {
-  const f = e.target.files[0];
-  if (!f) return;
-  capturedBlob = f;
-  document.getElementById('confirmedImg').src = URL.createObjectURL(f);
-  document.getElementById('faceFallback').style.display = 'none';
-  document.getElementById('faceConfirmed').style.display = 'block';
-  document.getElementById('selfieCaptureMethod').value = 'upload_fallback';
-});
-
-// ============================================================
-// Form submit
-// ============================================================
+// ---- Submit ----
 document.getElementById('claimForm').addEventListener('submit', async function(e) {
   e.preventDefault();
   clearErrors();
-
   const name = document.getElementById('claimantName').value.trim();
   const role = document.getElementById('claimantRole').value;
   const phone = document.getElementById('claimantPhone').value.trim();
@@ -484,21 +447,19 @@ document.getElementById('claimForm').addEventListener('submit', async function(e
   const consent = document.getElementById('consentCheck').checked;
 
   let valid = true;
-
-  if (!name) { showError('claimantName', 'errName'); valid = false; }
-  if (!role) { showError('claimantRole', 'errRole'); valid = false; }
-  if (!phone) { showError('claimantPhone', 'errPhone'); valid = false; }
-  if (!email || !email.includes('@')) { showError('claimantEmail', 'errEmail'); valid = false; }
-  if (!/^\d{11}$/.test(nin)) { showError('ninNumber', 'errNin'); valid = false; }
-  if (!ninFile) { showError('ninSlipDrop', 'errNinSlip'); valid = false; }
+  if (!name) { showError('claimantName','errName'); valid = false; }
+  if (!role) { showError('claimantRole','errRole'); valid = false; }
+  if (!phone) { showError('claimantPhone','errPhone'); valid = false; }
+  if (!email || !email.includes('@')) { showError('claimantEmail','errEmail'); valid = false; }
+  if (!/^\d{11}$/.test(nin)) { showError('ninNumber','errNin'); valid = false; }
+  if (!ninFile) { showError('ninSlipDrop','errNinSlip'); valid = false; }
   if (!capturedBlob) { document.getElementById('errSelfie').classList.add('show'); valid = false; }
   if (!consent) { document.getElementById('errConsent').classList.add('show'); valid = false; }
-
   if (!valid) return;
 
   const btn = document.getElementById('submitBtn');
   btn.disabled = true;
-  btn.textContent = 'Submitting…';
+  btn.textContent = 'Submitting… (this may take up to 30 seconds)';
 
   const formData = new FormData();
   formData.append('unclaimed_hotel', hotelSlug);
@@ -509,26 +470,54 @@ document.getElementById('claimForm').addEventListener('submit', async function(e
   formData.append('nin_number', nin);
   formData.append('nin_slip', ninFile);
   formData.append('selfie_photo', capturedBlob, 'selfie.jpg');
-  formData.append('selfie_capture_method', document.getElementById('selfieCaptureMethod').value);
+  formData.append('selfie_capture_method', 'camera');
   formData.append('proof_notes', '');
+
+  // Timeout guard
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 45000);
 
   try {
     const res = await fetch(API + '/hotels/claims/', {
       method: 'POST',
       headers: { 'Authorization': 'Bearer ' + token },
       body: formData,
+      signal: controller.signal,
     });
-    const data = await res.json();
+    clearTimeout(timeout);
+
+    let data;
+    try { data = await res.json(); }
+    catch (parseErr) { data = { error: 'Server returned an unexpected response (HTTP ' + res.status + ').' }; }
+
     if (!res.ok) {
-      showModal('errorModal', 'Could not submit', data.error || data.detail || JSON.stringify(data));
+      // Build a readable error string
+      let msg = '';
+      if (data.error) msg = data.error;
+      else if (data.detail) msg = data.detail;
+      else if (typeof data === 'object') {
+        const parts = [];
+        for (const k in data) {
+          if (Array.isArray(data[k])) parts.push(k + ': ' + data[k].join(', '));
+          else parts.push(k + ': ' + data[k]);
+        }
+        msg = parts.join('\n');
+      } else msg = 'HTTP ' + res.status;
+      showModal('errorTitle', 'Submission failed', msg);
       btn.disabled = false;
       btn.textContent = 'Submit Claim Request →';
       return;
     }
-    document.getElementById('successEmail').textContent = email;
+
     document.getElementById('successModal').classList.add('active');
   } catch (err) {
-    showModal('errorModal', 'Network error', err.message);
+    clearTimeout(timeout);
+    console.error('submit', err);
+    if (err.name === 'AbortError') {
+      showModal('Submission failed', 'Request timed out after 45s. Please check your internet and try again.');
+    } else {
+      showModal('Submission failed', err.message || 'Network error — please check your internet connection.');
+    }
     btn.disabled = false;
     btn.textContent = 'Submit Claim Request →';
   }
@@ -542,15 +531,13 @@ function clearErrors() {
   document.querySelectorAll('.form-input.error, .file-drop.error').forEach(el => el.classList.remove('error'));
   document.querySelectorAll('.form-error.show').forEach(el => el.classList.remove('show'));
 }
-function showModal(id, title, body) {
+function showModal(title, body) {
+  document.getElementById('errorTitle').textContent = title;
   document.getElementById('errorBody').textContent = body;
-  document.getElementById(id).classList.add('active');
+  document.getElementById('errorModal').classList.add('active');
 }
 
-// cleanup
 window.addEventListener('beforeunload', stopCamera);
-
-// boot
 loadHotel();
 </script>
 </body>
