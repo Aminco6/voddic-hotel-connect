@@ -290,6 +290,49 @@ let cameraStream = null;
 let capturedBlob = null;
 let hotelData = null;
 
+// ============================================================
+// Image compression + base64 helpers (for Cloudflare-safe upload)
+// ============================================================
+function compressImage(fileOrBlob, maxSize, quality) {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(fileOrBlob);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      let { width, height } = img;
+      if (width > maxSize || height > maxSize) {
+        const ratio = Math.min(maxSize / width, maxSize / height);
+        width = Math.round(width * ratio);
+        height = Math.round(height * ratio);
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+      canvas.toBlob(
+        (blob) => resolve(blob),
+        'image/jpeg',
+        quality || 0.78
+      );
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(fileOrBlob); // fall back to original
+    };
+    img.src = url;
+  });
+}
+
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+
+
 // ---- Load hotel ----
 async function loadHotel() {
   if (!hotelSlug) {
@@ -459,51 +502,74 @@ document.getElementById('claimForm').addEventListener('submit', async function(e
 
   const btn = document.getElementById('submitBtn');
   btn.disabled = true;
-  btn.textContent = 'Submitting… (this may take up to 30 seconds)';
-
-  const formData = new FormData();
-  formData.append('unclaimed_hotel', hotelSlug);
-  formData.append('claimant_name', name);
-  formData.append('claimant_role', role);
-  formData.append('claimant_phone', phone);
-  formData.append('claimant_email', email);
-  formData.append('nin_number', nin);
-  formData.append('nin_slip', ninFile);
-  formData.append('selfie_photo', capturedBlob, 'selfie.jpg');
-  formData.append('selfie_capture_method', 'camera');
-  formData.append('proof_notes', '');
-
-  // Timeout guard
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 45000);
+  btn.textContent = 'Compressing images…';
 
   try {
-    const res = await fetch(API + '/hotels/claims/', {
-      method: 'POST',
-      headers: { 'Authorization': 'Bearer ' + token },
-      body: formData,
-      signal: controller.signal,
-    });
-    clearTimeout(timeout);
+    // Step 1: Compress NIN slip + selfie BEFORE base64 (smaller payload)
+    btn.textContent = 'Compressing images…';
+    const ninCompressed = await compressImage(ninFile, 1600, 0.78);
+    const selfieCompressed = await compressImage(capturedBlob, 900, 0.80);
+
+    // Step 2: Convert to base64 strings
+    btn.textContent = 'Preparing upload…';
+    const ninBase64 = await blobToBase64(ninCompressed);
+    const selfieBase64 = await blobToBase64(selfieCompressed);
+
+    const payloadSize = Math.round((ninBase64.length + selfieBase64.length) / 1024);
+    console.log('[claim] payload approx', payloadSize, 'KB');
+
+    // Step 3: Build JSON body
+    const body = {
+      unclaimed_hotel: hotelSlug,
+      claimant_name: name,
+      claimant_role: role,
+      claimant_phone: phone,
+      claimant_email: email,
+      nin_number: nin,
+      nin_slip_base64: ninBase64,
+      selfie_photo_base64: selfieBase64,
+      selfie_capture_method: 'camera',
+      proof_notes: ''
+    };
+
+    btn.textContent = 'Uploading… (' + payloadSize + ' KB)';
+
+    // Step 4: POST as JSON with 90s timeout
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 90000);
+
+    let res;
+    try {
+      res = await fetch(API + '/hotels/claims/', {
+        method: 'POST',
+        headers: {
+          'Authorization': 'Bearer ' + token,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timeout);
+    }
 
     let data;
     try { data = await res.json(); }
-    catch (parseErr) { data = { error: 'Server returned an unexpected response (HTTP ' + res.status + ').' }; }
+    catch (parseErr) {
+      data = { error: 'Server returned HTTP ' + res.status + ' but not JSON.' };
+    }
 
     if (!res.ok) {
-      // Build a readable error string
-      let msg = '';
-      if (data.error) msg = data.error;
-      else if (data.detail) msg = data.detail;
-      else if (typeof data === 'object') {
+      let msg = data.error || data.detail || '';
+      if (!msg && typeof data === 'object') {
         const parts = [];
         for (const k in data) {
           if (Array.isArray(data[k])) parts.push(k + ': ' + data[k].join(', '));
           else parts.push(k + ': ' + data[k]);
         }
         msg = parts.join('\n');
-      } else msg = 'HTTP ' + res.status;
-      showModal('errorTitle', 'Submission failed', msg);
+      }
+      showModal('errorTitle', 'Submission failed', msg || 'HTTP ' + res.status);
       btn.disabled = false;
       btn.textContent = 'Submit Claim Request →';
       return;
@@ -511,12 +577,11 @@ document.getElementById('claimForm').addEventListener('submit', async function(e
 
     document.getElementById('successModal').classList.add('active');
   } catch (err) {
-    clearTimeout(timeout);
-    console.error('submit', err);
+    console.error('[claim submit]', err);
     if (err.name === 'AbortError') {
-      showModal('Submission failed', 'Request timed out after 45s. Please check your internet and try again.');
+      showModal('Submission failed', 'Request timed out after 90s. Your internet connection may be slow — please try again.');
     } else {
-      showModal('Submission failed', err.message || 'Network error — please check your internet connection.');
+      showModal('Submission failed', err.message || 'Network error — check your connection and try again.');
     }
     btn.disabled = false;
     btn.textContent = 'Submit Claim Request →';
