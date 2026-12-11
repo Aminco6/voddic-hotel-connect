@@ -558,4 +558,28 @@
     }
   };
 
+
+  // ============================================================
+  // Claim Pending Banner
+  // ============================================================
+  async function checkPendingClaims() {
+    try {
+      var res = await authFetch('/hotels/claims/mine/');
+      if (!res.ok) return;
+      var claims = await res.json();
+      var pending = claims.find(function(c) { return c.status === 'PENDING'; });
+      if (pending) {
+        var banner = document.getElementById('claimPendingBanner');
+        var hotelName = document.getElementById('claimPendingHotelName');
+        if (banner) banner.style.display = 'block';
+        if (hotelName) hotelName.textContent = pending.unclaimed_hotel.name;
+      }
+    } catch (e) {
+      console.warn('[claim banner]', e);
+    }
+  }
+
+  // Run on load
+  setTimeout(checkPendingClaims, 800);
+
 })();

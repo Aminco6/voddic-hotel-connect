@@ -1047,6 +1047,16 @@
 
     <!-- Main Content -->
     <main class="main-content" id="mainContent">
+        <!-- Claim pending banner -->
+        <div id="claimPendingBanner" style="display:none;background:rgba(228,175,62,0.12);border:1px solid rgba(228,175,62,0.35);border-left:4px solid #e4af3e;border-radius:12px;padding:16px 20px;margin-bottom:24px;color:#e4af3e;">
+            <div style="display:flex;align-items:flex-start;gap:12px;">
+                <span style="font-size:1.5rem;line-height:1;">⏳</span>
+                <div>
+                    <div style="font-weight:800;font-size:.95rem;margin-bottom:4px;">Claim Under Review</div>
+                    <div style="font-size:.85rem;color:#c0c0d8;line-height:1.5;">Your claim for <strong id="claimPendingHotelName" style="color:#e4af3e;"></strong> is being reviewed by our team. You'll receive an email within 24-48 hours once it's approved.</div>
+                </div>
+            </div>
+        </div>
         <!-- Back button for mobile -->
         <button class="back-btn" onclick="showPage('overview')" id="backBtn">&#8592; Back to Dashboard</button>
 

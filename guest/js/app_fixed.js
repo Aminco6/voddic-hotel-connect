@@ -83,7 +83,12 @@ async function fetchHotels() {
                     rooms: h.rooms || [],
                     slug: slug,
                     latitude: h.latitude ? parseFloat(h.latitude) : null,
-                    longitude: h.longitude ? parseFloat(h.longitude) : null
+                    longitude: h.longitude ? parseFloat(h.longitude) : null,
+                    // Claim + external contact info
+                    is_claimed: h.is_claimed !== false,  // default true for backward compat
+                    external_phone: h.external_phone || '',
+                    external_email: h.external_email || '',
+                    external_website: h.external_website || ''
                 };
                 
                 console.log("🏨 Hotel loaded:", hotelData.name, "ID:", hotelData.id, "Slug:", hotelData.slug, "Rooms:", hotelData.rooms.length);
@@ -147,6 +152,19 @@ function renderGrid(filtered) {
         
         var imageUrl = h.image || placeholderImages[i % 10];
         
+        // === UNCLAIMED HOTEL ===
+        if (h.is_claimed === false) {
+            return '<div class="card unclaimed-card" style="--d:' + (i * 50) + 'ms" onclick="showClaimModal(\'' + h.slug + '\', \'' + h.name.replace(/'/g, "\\'") + '\', \'' + (h.city || "") + '\', \'' + (h.phone || h.external_phone || '') + '\', \'' + (h.external_website || "") + '\', \'' + (h.external_email || "") + '\')">' +
+                '<div class="unclaimed-badge">🔒 NOT ON VODDIC</div>' +
+                '<div class="card-media"><img src="' + imageUrl + '" alt="' + h.name + '" loading="lazy" class="unclaimed-img" onerror="this.src=\'' + placeholderImages[i % 10] + '\'"><div class="card-loc">📍 ' + (h.city || "") + '</div></div>' +
+                '<div class="card-body"><div class="card-name">' + h.name + '</div></div>' +
+                '<div class="card-addr">📍 ' + (h.address || "") + '</div>' +
+                '<div class="card-actions">' +
+                    '<button class="claim-btn" onclick="event.stopPropagation();showClaimModal(\'' + h.slug + '\', \'' + h.name.replace(/'/g, "\\'") + '\', \'' + (h.city || "") + '\', \'' + (h.phone || h.external_phone || '') + '\', \'' + (h.external_website || "") + '\', \'' + (h.external_email || "") + '\')">🏨 Claim This Hotel</button>' +
+                '</div></div>';
+        }
+        
+        // === CLAIMED HOTEL (existing design) ===
         return '<div class="card" style="--d:' + (i * 50) + 'ms">' +
             (avail > 0 ? '<div class="room-avail ' + ac + '">' + at + '</div>' : '') +
             '<div class="card-media"><img src="' + imageUrl + '" alt="' + h.name + '" loading="lazy" onerror="this.src=\'' + placeholderImages[i % 10] + '\'"><div class="card-rating">' + stars + ' ' + (h.rating || 4.5).toFixed(1) + '</div><div class="card-loc">📍 ' + (h.city || "") + '</div></div>' +
