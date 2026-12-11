@@ -630,3 +630,94 @@ function calcDistance(lat1, lng1, lat2, lng2) {
     var c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     return R * c;
 }
+// ============================================================
+// Unclaimed Hotel Claim Modal
+// ============================================================
+function showClaimModal(slug, name, city, phone, website, email) {
+    var existing = document.getElementById("claimModal");
+    if (existing) existing.remove();
+
+    var contactHtml = '';
+    if (phone) contactHtml += '<div class="claim-contact-item"><strong>📞 Phone:</strong> <a href="tel:' + phone.replace(/\s/g, "") + '">' + phone + '</a></div>';
+    if (email) contactHtml += '<div class="claim-contact-item"><strong>✉️ Email:</strong> <a href="mailto:' + email + '">' + email + '</a></div>';
+    if (website) contactHtml += '<div class="claim-contact-item"><strong>🌐 Website:</strong> <a href="' + website + '" target="_blank" rel="noopener">' + website.replace(/^https?:\/\//, "") + '</a></div>';
+    if (!contactHtml) contactHtml = '<div class="claim-contact-item" style="color:#888;">No public contact available</div>';
+
+    var modal = document.createElement('div');
+    modal.id = "claimModal";
+    modal.innerHTML =
+        '<div class="claim-modal-overlay" onclick="if(event.target===this)closeClaimModal()">' +
+            '<div class="claim-modal-box">' +
+                '<div class="claim-modal-header">' +
+                    '<h3>' + name + '</h3>' +
+                    '<button class="claim-modal-close" onclick="closeClaimModal()">✕</button>' +
+                '</div>' +
+                '<div class="claim-modal-body">' +
+                    '<p class="claim-city">📍 ' + city + '</p>' +
+                    '<div class="claim-notice">🔒 <strong>This hotel isn\'t on Voddic yet.</strong><br><span>You can still contact them directly:</span></div>' +
+                    '<div class="claim-contact">' + contactHtml + '</div>' +
+                    '<p class="claim-owner-msg">Are you the owner of this hotel?</p>' +
+                    '<a href="/auth/claim-hotel.html?slug=' + encodeURIComponent(slug) + '" class="claim-owner-btn">🏨 Claim This Hotel</a>' +
+                '</div>' +
+                '<div class="claim-modal-footer">' +
+                    '<button class="claim-modal-btn-close" onclick="closeClaimModal()">Close</button>' +
+                '</div>' +
+            '</div>' +
+        '</div>';
+
+    document.body.appendChild(modal);
+    document.body.style.overflow = 'hidden';
+    setTimeout(function() {
+        var ov = modal.querySelector('.claim-modal-overlay');
+        if (ov) ov.classList.add('show');
+    }, 10);
+}
+
+function closeClaimModal() {
+    var modal = document.getElementById("claimModal");
+    if (modal) {
+        modal.remove();
+        document.body.style.overflow = '';
+    }
+}
+
+// Inject unclaimed styles (once)
+(function injectClaimStyles() {
+    if (document.getElementById("claim-styles")) return;
+    var style = document.createElement('style');
+    style.id = "claim-styles";
+    style.textContent = [
+        '.unclaimed-card { position: relative; cursor: pointer; opacity: 0.92; }',
+        '.unclaimed-card:hover { opacity: 1; }',
+        '.unclaimed-card .unclaimed-img { filter: grayscale(20%); }',
+        '.unclaimed-badge { position: absolute; top: 8px; right: 8px; z-index: 3; background: rgba(201,168,106,0.95); color: #0b0f16; padding: 4px 10px; border-radius: 6px; font-family: "IBM Plex Mono", monospace; font-size: 8.5px; font-weight: 700; letter-spacing: 0.05em; }',
+        '.unclaimed-card .card-actions { padding: 10px; }',
+        '.claim-btn { width: 100%; padding: 9px 12px; background: linear-gradient(135deg,#c9a86a,#b8934e); color: #0b0f16; border: none; border-radius: 8px; font-size: 11px; font-weight: 700; cursor: pointer; transition: transform 0.15s; }',
+        '.claim-btn:active { transform: scale(0.97); }',
+        '.claim-modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.7); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 9999; opacity: 0; transition: opacity 0.25s; }',
+        '.claim-modal-overlay.show { opacity: 1; }',
+        '.claim-modal-box { background: #1a2332; border-radius: 16px; max-width: 420px; width: 100%; max-height: 85vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,0.6); transform: translateY(20px); transition: transform 0.3s; }',
+        '.claim-modal-overlay.show .claim-modal-box { transform: translateY(0); }',
+        '.claim-modal-header { padding: 20px 22px 16px; border-bottom: 1px solid rgba(238,241,244,0.08); display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }',
+        '.claim-modal-header h3 { font-family: "Fraunces", serif; font-size: 20px; font-weight: 600; color: #eef1f4; margin: 0; line-height: 1.2; }',
+        '.claim-modal-close { background: none; border: none; color: #9aa4b2; font-size: 20px; cursor: pointer; padding: 0 4px; line-height: 1; }',
+        '.claim-modal-body { padding: 20px 22px; }',
+        '.claim-city { color: #9aa4b2; font-size: 13px; margin: 0 0 16px; }',
+        '.claim-notice { background: rgba(201,168,106,0.1); border-left: 3px solid #c9a86a; padding: 12px 14px; border-radius: 8px; font-size: 13px; color: #eef1f4; margin-bottom: 16px; line-height: 1.5; }',
+        '.claim-notice span { color: #9aa4b2; font-size: 12px; }',
+        '.claim-contact { margin-bottom: 20px; }',
+        '.claim-contact-item { padding: 8px 0; font-size: 13px; color: #eef1f4; border-bottom: 1px solid rgba(238,241,244,0.05); word-break: break-word; }',
+        '.claim-contact-item a { color: #57C9BD; text-decoration: none; }',
+        '.claim-contact-item a:hover { text-decoration: underline; }',
+        '.claim-owner-msg { text-align: center; font-size: 13px; color: #9aa4b2; margin: 20px 0 10px; }',
+        '.claim-owner-btn { display: block; width: 100%; padding: 14px; text-align: center; background: linear-gradient(135deg,#c9a86a,#b8934e); color: #0b0f16; border-radius: 10px; font-size: 14px; font-weight: 700; text-decoration: none; transition: transform 0.15s; }',
+        '.claim-owner-btn:active { transform: scale(0.97); }',
+        '.claim-modal-footer { padding: 12px 22px 20px; border-top: 1px solid rgba(238,241,244,0.05); }',
+        '.claim-modal-btn-close { width: 100%; padding: 11px; background: transparent; border: 1px solid rgba(238,241,244,0.15); color: #9aa4b2; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; }'
+    ].join('');
+    document.head.appendChild(style);
+})();
+
+// Expose to global scope for inline onclick
+window.showClaimModal = showClaimModal;
+window.closeClaimModal = closeClaimModal;
