@@ -57,6 +57,10 @@ body{font-family:'Plus Jakarta Sans',sans-serif;background:var(--bg);color:var(-
     <div class="call-log" id="callLog"></div>
 </div>
 
+<!-- WebRTC audio (hidden) -->
+<audio id="remoteAudio" autoplay playsinline></audio>
+<audio id="localAudio" autoplay muted playsinline></audio>
+
 <div class="toast-container" id="toastContainer"></div>
 
 <script>
@@ -73,6 +77,16 @@ const incomingMode = params.get("incoming") === "1";   // opened from push ring 
 const roomNumber = params.get("room") || "---";
 const department = params.get("dept") || "Reception";
 const callerName = params.get("caller") || "Guest";
+
+// ---------- WebRTC config ----------
+const TURN_CONFIG = {
+    iceServers: [{
+        urls: "turn:13.140.209.191:3478",
+        username: "voddic",
+        credential: "a6KIaAyOzcPBCTBWcbBlYFf2Vro8IWln"
+    }]
+};
+const WS_BASE = "wss://connectapi.voddic.com.ng/ws/webrtc/";
 
 let callStartTime = null;
 let callTimerInterval = null;
@@ -194,6 +208,21 @@ async function answerCall() {
     showToast("Answering...", "info");
 
     try {
+        // Start microphone
+        try {
+            localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+            document.getElementById("localAudio").srcObject = localStream;
+        } catch (micErr) {
+            console.error("mic error:", micErr);
+            showToast("Microphone access denied", "error");
+            isAnswering = false;
+            return;
+        }
+
+        // Open signaling WS
+        openSignalingChannel();
+
+        // Tell backend call is answered
         const res = await fetch(API + "/calls/answer/", {
             method: "POST",
             headers: {
@@ -207,7 +236,6 @@ async function answerCall() {
             const data = await res.json();
             setCallConnected({ answered_at: new Date().toISOString() });
             showToast("Answered!", "success");
-            // Notify guest
             fetch(API + "/calls/notify-guest/", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
@@ -215,21 +243,25 @@ async function answerCall() {
             }).catch(() => {});
         } else if (res.status === 409) {
             showToast("Call taken by another staff", "error");
+            cleanupMedia();
             setCallEnded('ended');
         } else {
             const err = await res.json().catch(() => ({}));
             showToast("Failed: " + (err.error || "Unknown"), "error");
+            cleanupMedia();
             isAnswering = false;
         }
     } catch (e) {
         console.error("answer error:", e);
         showToast("Network error", "error");
+        cleanupMedia();
         isAnswering = false;
     }
 }
 
 async function declineCall() {
     if (!callId) return;
+    cleanupMedia();
     try {
         await fetch(API + "/calls/answer/", {
             method: "POST",
@@ -255,6 +287,7 @@ async function declineCall() {
 async function endCall() {
     if (!callId) return;
     const duration = timerEl.textContent;
+    cleanupMedia();
     try {
         await fetch(API + "/calls/end/", {
             method: "POST",
@@ -284,6 +317,97 @@ function showToast(msg, type) {
     container.appendChild(toast);
     setTimeout(() => toast.remove(), 3500);
 }
+
+// ============================================================
+// WebRTC helpers
+// ============================================================
+let rtcPeer = null;
+let staffWs = null;
+let localStream = null;
+
+function openSignalingChannel() {
+    const url = WS_BASE + '?call_id=' + encodeURIComponent(callId) + '&token=' + encodeURIComponent(token);
+    console.log('[call] opening WS:', url);
+    staffWs = new WebSocket(url);
+
+    staffWs.onopen = () => console.log('[call] WS open');
+    staffWs.onerror = (e) => console.error('[call] WS error:', e);
+    staffWs.onclose = (e) => console.log('[call] WS closed code=', e.code);
+
+    staffWs.onmessage = async (ev) => {
+        let msg;
+        try { msg = JSON.parse(ev.data); } catch (e) { return; }
+        console.log('[call] WS msg:', msg.type);
+
+        if (msg.type === 'peer-event') {
+            // Guest is connected — will send offer shortly
+            if (msg.event === 'peer-joined') {
+                logEl.innerHTML += '<p>🎧 Guest joined, waiting for offer...</p>';
+            }
+        } else if (msg.type === 'call-offer') {
+            await startPeerAsAnswerer(msg.sdp);
+        } else if (msg.type === 'ice-candidate' && rtcPeer) {
+            try {
+                await rtcPeer.addIceCandidate(new RTCIceCandidate(msg.candidate));
+            } catch (e) { console.warn('[call] addIceCandidate failed:', e); }
+        } else if (msg.type === 'call-end') {
+            showToast('Guest ended the call', 'info');
+            cleanupMedia();
+            setCallEnded('ended');
+        }
+    };
+}
+
+async function startPeerAsAnswerer(offerSdp) {
+    rtcPeer = new RTCPeerConnection(TURN_CONFIG);
+
+    // Attach mic tracks
+    if (localStream) {
+        localStream.getTracks().forEach(t => rtcPeer.addTrack(t, localStream));
+    }
+
+    // ICE candidates → send to guest
+    rtcPeer.onicecandidate = (e) => {
+        if (e.candidate && staffWs && staffWs.readyState === WebSocket.OPEN) {
+            staffWs.send(JSON.stringify({ type: 'ice-candidate', candidate: e.candidate }));
+        }
+    };
+
+    // Remote audio → <audio>
+    rtcPeer.ontrack = (e) => {
+        console.log('[call] ontrack', e.track.kind);
+        document.getElementById('remoteAudio').srcObject = e.streams[0];
+    };
+
+    rtcPeer.onconnectionstatechange = () => {
+        console.log('[call] pc state:', rtcPeer.connectionState);
+    };
+
+    await rtcPeer.setRemoteDescription(new RTCSessionDescription({ type: 'offer', sdp: offerSdp }));
+    const answer = await rtcPeer.createAnswer();
+    await rtcPeer.setLocalDescription(answer);
+
+    if (staffWs && staffWs.readyState === WebSocket.OPEN) {
+        staffWs.send(JSON.stringify({ type: 'call-answer', sdp: answer.sdp }));
+        console.log('[call] sent call-answer');
+    }
+}
+
+function cleanupMedia() {
+    try { if (rtcPeer) { rtcPeer.close(); rtcPeer = null; } } catch (e) {}
+    try { if (staffWs && staffWs.readyState === WebSocket.OPEN) {
+        staffWs.send(JSON.stringify({ type: 'call-end' }));
+        staffWs.close();
+    } staffWs = null; } catch (e) {}
+    try { if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; } } catch (e) {}
+    const ra = document.getElementById('remoteAudio');
+    if (ra) ra.srcObject = null;
+    const la = document.getElementById('localAudio');
+    if (la) la.srcObject = null;
+}
+
+// Cleanup on page unload
+window.addEventListener('beforeunload', cleanupMedia);
 
 // Listen for SW messages
 if ('serviceWorker' in navigator) {
