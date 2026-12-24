@@ -519,7 +519,7 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
 
 <div class="toast-container" id="toastContainer"></div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.1/peerjs.min.js"></script>
+<!-- PeerJS removed — using native WebRTC signaling -->
 
 
 
@@ -553,6 +553,14 @@ var guestChatReconnectTimer = null;
 
 var isCallMode = false;
 var callState = 'idle'; // idle, dialing, ringing, connected, ended
+
+// WebRTC state (guest caller side)
+var guestRtcPeer = null;
+var guestWs = null;
+var guestLocalStream = null;
+var guestOfferSent = false;
+var guestWsUrlBase = 'wss://connectapi.voddic.com.ng/ws/webrtc/';
+var guestTurnConfig = null;
 
 // Get room and hotel from URL
 var params = new URLSearchParams(window.location.search);
@@ -1078,47 +1086,11 @@ function renderDepartments(departments) {
 // WebRTC Call System with Proper States
 // ============================================================
 
+// --- PeerJS replaced with native WebRTC ---
+// initPeer() is kept as a stub so existing flow ("if (!p)") keeps working.
 async function initPeer() {
-    if (peer) return peer;
-    
-    try {
-        var configRes = await fetch(API + "/webrtc/config/");
-        var config = configRes.ok ? await configRes.json() : { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
-        
-        peer = new Peer({
-            debug: 2,
-            config: config
-        });
-        
-        peer.on('open', function(id) {
-            console.log('Peer ID:', id);
-        });
-        
-        peer.on('error', function(err) {
-            console.error('Peer error:', err);
-            showToast('Connection error. Please try again.', 'error');
-        });
-        
-        peer.on('call', function(call) {
-            console.log('Incoming call from:', call.peer);
-            // Auto-answer for guest
-            call.answer();
-            currentCall = call;
-            setCallState('connected');
-            document.getElementById("callLog").innerHTML += "<p>✅ Call connected</p>";
-            showToast("Call connected", "success");
-            
-            call.on('close', function() {
-                console.log('Call ended');
-                endCall();
-            });
-        });
-        
-        return peer;
-    } catch(e) {
-        console.error('Error initializing peer:', e);
-        return null;
-    }
+    console.log('[guest-call] initPeer stub — native WebRTC used');
+    return { __voddic_dummy: true };
 }
 
 function setCallState(state) {
@@ -1203,6 +1175,10 @@ function startCallToDepartment(departmentId, departmentName) {
         .then(function(data) {
             console.log("Call initiated:", data);
             if (data.call_id) {
+                // --- WebRTC: open signaling channel (guest caller) ---
+                guestOfferSent = false;
+                openGuestSignalingChannel(data.call_id);
+
                 // Change to ringing state
                 setCallState('ringing');
                 document.getElementById("callLog").innerHTML = "<p>📞 Calling " + departmentName + "...</p>";
@@ -1316,8 +1292,8 @@ function endCall() {
         callTimerInterval = null;
     }
     
+    guestCleanupMedia();
     if (currentCall) {
-        currentCall.close();
         currentCall = null;
     }
     
@@ -1352,6 +1328,155 @@ function endCall() {
         goTo("home");
     }, 2000);
 }
+
+// ============================================================
+// WebRTC (guest caller side) — replaces PeerJS
+// ============================================================
+function openGuestSignalingChannel(callId) {
+    if (!callId) { console.error('[guest-call] no callId'); return; }
+    if (guestWs && guestWs.readyState === WebSocket.OPEN) {
+        console.warn('[guest-call] WS already open'); return;
+    }
+
+    var url = guestWsUrlBase
+        + '?call_id=' + encodeURIComponent(callId)
+        + '&device_id=' + encodeURIComponent(deviceId || '')
+        + '&room_number=' + encodeURIComponent(roomNumber || '');
+
+    console.log('[guest-call] opening WS:', url);
+    guestWs = new WebSocket(url);
+
+    guestWs.onopen = function() {
+        console.log('[guest-call] WS open');
+    };
+    guestWs.onerror = function(e) {
+        console.error('[guest-call] WS error:', e);
+    };
+    guestWs.onclose = function(e) {
+        console.log('[guest-call] WS closed code=', e.code);
+    };
+    guestWs.onmessage = function(ev) {
+        var msg;
+        try { msg = JSON.parse(ev.data); } catch (e) { return; }
+        console.log('[guest-call] WS msg:', msg.type);
+
+        if (msg.type === 'peer-event' && msg.event === 'peer-joined') {
+            // Staff joined → send our offer (once)
+            if (!guestOfferSent) {
+                guestOfferSent = true;
+                startPeerAsCaller();
+            }
+        } else if (msg.type === 'call-answer' && guestRtcPeer) {
+            guestRtcPeer.setRemoteDescription(new RTCSessionDescription({ type: 'answer', sdp: msg.sdp }))
+                .then(function() { console.log('[guest-call] remote answer set'); })
+                .catch(function(e) { console.error('[guest-call] setRemoteDescription(answer) failed:', e); });
+        } else if (msg.type === 'ice-candidate' && guestRtcPeer) {
+            guestRtcPeer.addIceCandidate(new RTCIceCandidate(msg.candidate))
+                .catch(function(e) { console.warn('[guest-call] addIceCandidate failed:', e); });
+        } else if (msg.type === 'call-end') {
+            showToast('Staff ended the call', 'info');
+            guestCleanupMedia();
+            setCallState('ended');
+            setTimeout(function() { goTo("home"); }, 2000);
+        }
+    };
+}
+
+async function startPeerAsCaller() {
+    try {
+        guestLocalStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    } catch (e) {
+        console.error('[guest-call] getUserMedia failed:', e);
+        showToast('Microphone access denied', 'error');
+        endCall();
+        return;
+    }
+
+    if (!guestTurnConfig) {
+        // Fetch ephemeral TURN credential from backend (dynamic credentials)
+        try {
+            var credRes = await fetch(API + '/webrtc/credentials/', { headers: { 'Content-Type': 'application/json' } });
+            if (credRes.ok) {
+                guestTurnConfig = await credRes.json();
+                console.log('[guest-call] got dynamic TURN credential');
+            } else {
+                console.warn('[guest-call] credentials endpoint status', credRes.status);
+            }
+        } catch (e) {
+            console.warn('[guest-call] credentials fetch failed:', e);
+        }
+        if (!guestTurnConfig) {
+            guestTurnConfig = { iceServers: [] }; // fallback: no TURN (STUN only, may fail on strict NATs)
+        }
+    }
+
+    guestRtcPeer = new RTCPeerConnection(guestTurnConfig);
+
+    guestLocalStream.getTracks().forEach(function(t) {
+        guestRtcPeer.addTrack(t, guestLocalStream);
+    });
+
+    guestRtcPeer.onicecandidate = function(e) {
+        if (e.candidate && guestWs && guestWs.readyState === WebSocket.OPEN) {
+            guestWs.send(JSON.stringify({ type: 'ice-candidate', candidate: e.candidate }));
+        }
+    };
+
+    guestRtcPeer.ontrack = function(e) {
+        console.log('[guest-call] ontrack', e.track.kind);
+        var el = document.getElementById('guestRemoteAudio');
+        if (!el) {
+            el = document.createElement('audio');
+            el.id = 'guestRemoteAudio';
+            el.autoplay = true;
+            el.playsInline = true;
+            document.body.appendChild(el);
+        }
+        el.srcObject = e.streams[0];
+        el.play().catch(function() {});
+    };
+
+    guestRtcPeer.onconnectionstatechange = function() {
+        console.log('[guest-call] pc state:', guestRtcPeer.connectionState);
+        if (guestRtcPeer.connectionState === 'connected') {
+            setCallState('connected');
+            document.getElementById("callLog").innerHTML += "<p>✅ Call connected</p>";
+        }
+    };
+
+    var offer = await guestRtcPeer.createOffer();
+    await guestRtcPeer.setLocalDescription(offer);
+
+    if (guestWs && guestWs.readyState === WebSocket.OPEN) {
+        guestWs.send(JSON.stringify({ type: 'call-offer', sdp: offer.sdp }));
+        console.log('[guest-call] sent call-offer');
+    } else {
+        console.error('[guest-call] WS not open, cannot send offer');
+    }
+}
+
+function guestCleanupMedia() {
+    try { if (guestRtcPeer) { guestRtcPeer.close(); guestRtcPeer = null; } } catch (e) {}
+    try {
+        if (guestWs && guestWs.readyState === WebSocket.OPEN) {
+            guestWs.send(JSON.stringify({ type: 'call-end' }));
+            guestWs.close();
+        }
+        guestWs = null;
+    } catch (e) {}
+    try {
+        if (guestLocalStream) {
+            guestLocalStream.getTracks().forEach(function(t) { t.stop(); });
+            guestLocalStream = null;
+        }
+    } catch (e) {}
+    var el = document.getElementById('guestRemoteAudio');
+    if (el) el.srcObject = null;
+    guestOfferSent = false;
+}
+
+// Cleanup on page unload
+window.addEventListener('beforeunload', guestCleanupMedia);
 
 // ============================================================
 // Chat System
